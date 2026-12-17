@@ -1,5 +1,53 @@
 # Changelog
 
+## 1.3.0
+
+### Minor Changes
+
+- [#44](https://github.com/kttipay/maytes-checkout-button/pull/44) [`56728c4`](https://github.com/kttipay/maytes-checkout-button/commit/56728c40c48c56243ae3fbd093409e22f8551903) Thanks [@kos-maytes](https://github.com/kos-maytes)! - Add a `reporting` option (`'off'`, `'shown'` by default, or `'attempts'`) with `setReporting()`, a React `reporting` prop and a `reporting` attribute on the web component.
+
+  Launch fixes:
+
+  - A second tap while a same-tab checkout is loading no longer creates a second checkout.
+  - A `createCheckout` that has not answered after 30 seconds now fails the launch.
+  - Closing the loading popup, pressing Esc or destroying the instance settles `openCheckout()` with `closed`.
+  - A cancelled "Leave site?" prompt no longer leaves the overlay stuck.
+  - A throwing `onBusyChange` listener or a blocked `window.open` no longer locks the button.
+  - A browser navigation error is reported as `navigation-blocked` instead of `create-checkout-rejected`.
+  - `createCheckout` and `reporting` set on the web component before it is defined are no longer ignored.
+
+  Behaviour to check in your integration:
+
+  - `openCheckout()` called synchronously from a `maytes:checkout-*` listener or an `onBusyChange` callback now resolves `ignored`. Call it from the shopper's next click instead.
+  - After a same-tab launch the instance stays busy while the page leaves.
+  - The console message for a failed launch no longer includes your error. Read it from the `maytes:checkout-failed` event's `cause`.
+
+<!-- @hash-sri-start -->
+
+**SRI hashes** (use these in `<script integrity="..." crossorigin="anonymous">`):
+
+```
+checkout-button.js   sha384-bAg1M/wuH3fh61RJECWihaCsNnqApyYa+dNI4M0+zmu5E0o261yIl6DikVEtsPqU
+checkout-button.mjs  sha384-EQbuZdy0zuh6xFFSnVefN6TbniFQcZDsLyelN3msBwmTqR8XVPL6CEGz3J1AxAVt
+checkout-button.cjs  sha384-ZjssNoJl4pZmKhDu1AYIDGv21WEUdDNMebxiEuT0iVtcvL1yu5Jh5mupIJj0JiwJ
+checkout-button.element.js  sha384-NHLS1Hmww7l/1W1FVHIe3fP0MjsVzZSRJsgSZwvTw9q0SybVIw5sppn7dQY9w+5w
+```
+
+**SemVer CDN links** (readable production pins; use with the SRI hashes above):
+
+- [checkout-button.js](https://js.maytes.co/v1.3.0/checkout-button.js)
+- [checkout-button.mjs](https://js.maytes.co/v1.3.0/checkout-button.mjs)
+- [checkout-button.cjs](https://js.maytes.co/v1.3.0/checkout-button.cjs)
+- [checkout-button.element.js](https://js.maytes.co/v1.3.0/checkout-button.element.js)
+
+**Hashed CDN links** (byte-level production pins; use with the SRI hashes above):
+
+- [checkout-button.9a868e5a.js](https://js.maytes.co/checkout-button.9a868e5a.js)
+- [checkout-button.cae28ca7.mjs](https://js.maytes.co/checkout-button.cae28ca7.mjs)
+- [checkout-button.17b38b5c.cjs](https://js.maytes.co/checkout-button.17b38b5c.cjs)
+- [checkout-button.element.ccfc8263.js](https://js.maytes.co/checkout-button.element.ccfc8263.js)
+
+<!-- @hash-sri-end -->
 ## 1.2.2
 
 ### Patch Changes
@@ -34,6 +82,7 @@ checkout-button.element.js  sha384-0NGPPv4CZJhlwe6mLRUOKO1d8J+12slwG50ljPZhMIYXJ
 - [checkout-button.element.1ebc176a.js](https://js.maytes.co/checkout-button.element.1ebc176a.js)
 
 <!-- @hash-sri-end -->
+
 ## 1.2.1
 
 ### Patch Changes

@@ -296,6 +296,7 @@ describe('amplitude forwarding', () => {
     pending = [];
     context = { waitUntil: (work) => void pending.push(work) };
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      expect(init.redirect).toBe('manual');
       sent.push({ url, body: JSON.parse(init.body as string) });
       return new Response('{}', { status: 200 });
     });
@@ -371,7 +372,7 @@ describe('amplitude forwarding', () => {
       expect((await forwarded()).status).toBe(204);
     }
     const logged = warn.mock.calls.map((call) => String(call[0]));
-    expect(logged).toEqual([JSON.stringify({ forward: 'amplitude_failed', site: 's1' }), JSON.stringify({ forward: 'amplitude_failed', site: 's1' })]);
+    expect(logged).toEqual([JSON.stringify({ forward: 'amplitude_failed', site: 's1', reason: '429' }), JSON.stringify({ forward: 'amplitude_failed', site: 's1', reason: 'unreachable' })]);
     expect(logged.join()).not.toContain('amp-key');
   });
 

@@ -41,17 +41,17 @@ export function toAmplitudeEvent(site: string, environment: string, report: Stor
   };
 }
 
-/** Sends one event. Resolves to whether Amplitude accepted it; never throws, so a failure cannot reach the shopper's request. */
-export async function sendToAmplitude(event: AmplitudeEvent, apiKey: string, url: string = AMPLITUDE_URL): Promise<boolean> {
+/** Sends one event. Resolves to null when Amplitude accepted it, otherwise to a short reason (its status code or `unreachable`); never throws, so a failure cannot reach the shopper's request. */
+export async function sendToAmplitude(event: AmplitudeEvent, apiKey: string, url: string = AMPLITUDE_URL): Promise<string | null> {
   try {
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: '*/*' },
       body: JSON.stringify({ api_key: apiKey, events: [event] }),
-      redirect: 'error',
+      redirect: 'manual',
     });
-    return response.ok;
+    return response.ok ? null : String(response.status);
   } catch {
-    return false;
+    return 'unreachable';
   }
 }

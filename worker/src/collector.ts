@@ -166,8 +166,8 @@ export async function handle(request: Request, env: Env, context?: Context): Pro
     if (response.ok) {
       if (site.amplitude === true && env.AMPLITUDE_API_KEY) {
         const event = toAmplitudeEvent(site.key, environment, stored, Date.now());
-        const sent = sendToAmplitude(event, env.AMPLITUDE_API_KEY, env.AMPLITUDE_URL).then((accepted) => {
-          if (!accepted) console.warn(JSON.stringify({ forward: 'amplitude_failed', site: site.key }));
+        const sent = sendToAmplitude(event, env.AMPLITUDE_API_KEY, env.AMPLITUDE_URL).then((failure) => {
+          if (failure !== null) console.warn(JSON.stringify({ forward: 'amplitude_failed', site: site.key, reason: failure }));
         });
         context?.waitUntil(sent);
       }

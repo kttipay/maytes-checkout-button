@@ -1,4 +1,4 @@
-import { parseFlatObject, toReport, type Report } from './record.js';
+import { parseFlatObject, toReport, type Report } from './validate.js';
 
 interface Limiter {
   limit(options: { key: string }): Promise<{ success: boolean }>;
@@ -24,6 +24,7 @@ interface Site {
 }
 
 const PATH = '/v1/button-events';
+/** Largest accepted request body. A full report is well under this. */
 const MAX_BYTES = 512;
 const INTERNAL = 'https://store.invalid/';
 
@@ -69,7 +70,8 @@ async function readCapped(request: Request): Promise<Uint8Array | null> {
   const bytes = new Uint8Array(MAX_BYTES);
   let length = 0;
   const reader = request.body?.getReader();
-  while (reader !== undefined) {
+  if (reader === undefined) return bytes.subarray(0, 0);
+  for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     if (length + value.byteLength > MAX_BYTES) {
@@ -99,11 +101,15 @@ async function operate(request: Request, env: Env): Promise<Response> {
   const site = Object.values(sites(env)).find((entry) => entry.key === name);
   if (site === undefined || !site.envs.includes(environment)) return reply(404);
   const response = await store(env, site.key, environment).fetch(INTERNAL, { method: request.method });
-  return reply(response.status, undefined, response.status === 204 ? null : await response.text());
+  if (response.status === 204) return reply(204);
+  const operated = reply(response.status, undefined, await response.text());
+  operated.headers.set('Content-Type', response.headers.get('Content-Type') ?? 'text/plain');
+  return operated;
 }
 
 export async function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
+  // Checks the raw URL for `?`: `url.search` is empty for a bare trailing `?`.
   if (url.protocol !== 'https:' || url.pathname !== PATH || request.url.includes('?')) return reply(404);
 
   if (request.method === 'GET' || request.method === 'DELETE') {

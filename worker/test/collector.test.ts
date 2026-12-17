@@ -195,6 +195,13 @@ describe('pairing and totals', () => {
     expect(await only()).toEqual({ conflicted: 1 });
   });
 
+  it('serves the operator totals as JSON, uncached', async () => {
+    await post();
+    const response = await operator('GET', 's1');
+    expect(response.headers.get('content-type')).toContain('application/json');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
   it('keeps sites apart and removes one without touching the other', async () => {
     await post();
     await post(record(), { origin: OTHER });

@@ -5,6 +5,9 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
 const core = 'checkout-button';
+// Extra gzipped bytes any distribution path may add over its v1.2.2 baseline.
+const ALLOWANCE = 1000;
+// [path, gzipped bytes of the v1.2.2 baseline, files that path loads]
 const entries = [
   ['script', 8531, [core + '.js']],
   ['element script', 9524, [core + '.element.js']],
@@ -23,7 +26,7 @@ export function evaluateBudget(bytes) {
       if (!Number.isSafeInteger(size) || size <= 0) throw Error('Missing or invalid artifact ' + file);
       return sum + size;
     }, 0);
-    const cap = baseline + 1000;
+    const cap = baseline + ALLOWANCE;
     return { name, baseline, measured, cap, delta: measured - baseline, pass: measured <= cap };
   });
 }
@@ -78,12 +81,8 @@ export function measureBudget(dist) {
     bytes.set(file, gzipSync(data, { level: 9 }).length);
   }
   const manifest = JSON.parse(readFileSync(join(dist, 'integrity.json'), 'utf8'));
-  for (const file of [
-    'checkout-button.js',
-    'checkout-button.element.js',
-    'checkout-button.mjs',
-    'checkout-button.cjs',
-  ]) {
+  // The files the CDN also serves under a content-hashed name.
+  for (const file of [core + '.js', core + '.element.js', core + '.mjs', core + '.cjs']) {
     const alias = manifest.files[file].hashedName;
     const canonical = readFileSync(join(dist, file));
     const hash = createHash('sha256').update(canonical).digest('hex').slice(0, 8);

@@ -32,13 +32,13 @@ const button = Maytes({
 button.renderButton(document.getElementById('maytes-button')!)
 
 const unsubscribe = onPermissionChange(granted => {
-  button.setReporting?.(granted === true ? 'attempts' : 'off')
+  button.setReporting(granted === true ? 'attempts' : 'off')
 })
 ```
 
 The wrapper above passes no reporting data to your existing checkout function. Here `onPermissionChange` is your store's integration with its consent manager. Have it supply the initial permission and later changes. Keep the setting at `off` while permission is unknown. For visibility estimates alone, use `'shown'` instead of `'attempts'` when permission is granted. Call `unsubscribe()` and `button.destroy()` on unmount.
 
-With React, set `reporting` on `MaytesProvider`. For the web component, set the `reporting` attribute or property before mounting the button. Setting the property to `null` or `undefined` means `off`, while removing the attribute restores the default `shown`. For a script tag, pass the same option to `window.Maytes`. A mode change stops future reports for an in-progress attempt. It cannot recall a request already sent. Enabling reporting later does not replay earlier launches.
+With React, set `reporting` on `MaytesProvider`. Leaving the prop out, or passing `undefined`, means the default `shown`, so write `reporting={granted ? 'attempts' : 'off'}` when `off` must hold until permission arrives. For the web component, set the `reporting` attribute or property before mounting the button. Setting the property to `null` or `undefined` means `off`, while removing the attribute restores the default `shown`. For a script tag, pass the same option to `window.Maytes`. A mode change stops future reports for an in-progress attempt. It cannot recall a request already sent. Enabling reporting later does not replay earlier launches.
 
 ## What leaves the browser?
 
@@ -51,6 +51,33 @@ The SDK omits cookies on both reports and writes no tracking ID to browser stora
 **Storage during the pilot.** The reporting service uses a site-specific digest of the random ID to pair reports and detect duplicates. It keeps pairing data for 72 hours and daily counts for 90 days. The existing shown estimate is separate.
 
 **Your checkout integration.** You can use launch diagnostics without changing your server. Leave your existing `createCheckout` request unchanged. Do not serialize the optional callback context into a request body or add it to order metadata. Linking attempts to checkouts or payments requires separate enrollment and server integration. Turning on `attempts` alone does not enable that link.
+
+## Keep your own redirects out of the failure count
+
+When `createCheckout` decides not to create a checkout and sends the shopper somewhere else itself, such as a details form before checkout, call `context?.handledByShop()` first. Without it, the rejection that follows counts as a failed launch. With it, the launch is recorded as a cancellation with the code `merchant_redirect`.
+
+```ts
+import { Maytes } from '@maytes/checkout-button'
+
+declare function needsDetails(): boolean
+declare function showDetailsForm(): void
+declare function createCheckout(): Promise<{ checkoutId: string }>
+
+const button = Maytes({
+  environment: 'sandbox',
+  reporting: 'attempts',
+  createCheckout: async context => {
+    if (needsDetails()) {
+      context?.handledByShop()
+      showDetailsForm()
+      throw new Error('details needed')
+    }
+    return createCheckout() // do not pass the context on
+  }
+})
+```
+
+`context` is only supplied when the launch sends attempt reports, so use `context?.`. The marker only changes how a rejection is recorded. A launch that stalls past the 30-second limit is still recorded as a timeout failure, and a successful create ignores the marker.
 
 ## Verify your configuration
 

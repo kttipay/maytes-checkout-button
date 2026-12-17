@@ -8,7 +8,7 @@ Every option, method and default of the `@maytes/checkout-button` browser SDK.
 
 | Option | Type | Description |
 |---|---|---|
-| `createCheckout` | `(context?) => Promise<{ checkoutId: string; checkoutUrl?: string }>` | Required. Called when the shopper clicks; asks your server for a checkout. Throw (or reject) to report a failure. `context` is passed only for a launch that sends [attempt reports](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/reporting.md); leave it out of your checkout request. The SDK stops waiting after 30 seconds. |
+| `createCheckout` | `(context?) => Promise<{ checkoutId: string; checkoutUrl?: string }>` | Required. Called when the shopper clicks; asks your server for a checkout. Throw (or reject) to report a failure. `context` is passed only for a launch that sends [attempt reports](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/reporting.md); leave it out of your checkout request. If you send the shopper elsewhere yourself instead of returning a checkout, call `context?.handledByShop()` first; see [Reporting](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/reporting.md). The SDK stops waiting after 30 seconds. |
 | `environment` | `'sandbox' \| 'production'` | Required. Which Maytes environment the checkout opens in when you don't return `checkoutUrl`: `sandbox` opens `https://sandbox-checkout.maytes.co`, `production` opens `https://checkout.maytes.co`. |
 | `reporting` | `'off' \| 'shown' \| 'attempts'` | Optional, default `'shown'`. What the button reports to Maytes. Any other value means `'off'`. See [Reporting](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/reporting.md). |
 

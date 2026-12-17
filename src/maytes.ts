@@ -1,9 +1,9 @@
 import { renderButton } from './button.js';
-import { assertLaunchMode, assertRedirectOverlay, closePopupWindow, launchCheckout, stopPopupPoll } from './launch.js';
+import { assertLaunchMode, assertRedirectOverlay, launchCheckout, release } from './launch.js';
 import { isValidEnvironment } from './env.js';
 import { MaytesError, MaytesErrorCode } from './errors.js';
-import { hideOverlay } from './overlay.js';
 import { makeRedirect, normalizeBaseUrl } from './redirect.js';
+import { reportingMode } from './report.js';
 import { createInstanceState } from './state.js';
 import type {
   MaytesFactory,
@@ -73,15 +73,19 @@ export const Maytes: MaytesFactory = (options, internal) => {
     checkoutUrl(opts) {
       return checkoutUrl(opts);
     },
+    setReporting(mode) {
+      const next = reportingMode(mode ?? null);
+      if (state.destroyed || next === state.reporting) return;
+      state.reporting = next;
+      state.generation++;
+      for (const watch of state.watchers) watch();
+    },
     destroy() {
       if (state.destroyed) return;
       state.destroyed = true;
-      stopPopupPoll(state);
-      state.restoreDetach?.();
-      hideOverlay(state);
-      if (!state.popupNavigated) closePopupWindow(state.popupWindow);
-      state.popupWindow = null;
-      state.busy = false;
+      state.generation++;
+      state.end?.();
+      release(state);
       for (const teardown of [...state.teardowns]) teardown();
       state.teardowns.clear();
     },

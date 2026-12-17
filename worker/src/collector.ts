@@ -1,0 +1,154 @@
+import { parseFlatObject, toReport, type Report } from './record.js';
+
+interface Limiter {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+
+interface Stub {
+  fetch(input: string, init?: RequestInit): Promise<Response>;
+}
+
+export interface Env {
+  SITES: string;
+  SDK_VERSIONS: string;
+  OPERATOR_TOKEN?: string;
+  SOURCE_LIMIT: Limiter;
+  SITE_LIMIT: Limiter;
+  GLOBAL_LIMIT: Limiter;
+  REPORTS: { idFromName(name: string): unknown; get(id: unknown): Stub };
+}
+
+interface Site {
+  key: string;
+  envs: string[];
+}
+
+const PATH = '/v1/button-events';
+const MAX_BYTES = 512;
+const INTERNAL = 'https://store.invalid/';
+
+function reply(status: number, origin?: string, body: string | null = null): Response {
+  const headers: Record<string, string> = { 'Cache-Control': 'no-store' };
+  if (origin !== undefined) {
+    headers['Access-Control-Allow-Origin'] = origin;
+    headers['Vary'] = 'Origin';
+  }
+  return new Response(body, { status, headers });
+}
+
+function reject(status: number, drop: string, site?: string, origin?: string): Response {
+  console.warn(JSON.stringify({ drop, site }));
+  return reply(status, origin);
+}
+
+function sites(env: Env): Record<string, Site> {
+  try {
+    return JSON.parse(env.SITES) as Record<string, Site>;
+  } catch {
+    console.warn(JSON.stringify({ drop: 'bad_registry' }));
+    return {};
+  }
+}
+
+function store(env: Env, site: string, environment: string): Stub {
+  return env.REPORTS.get(env.REPORTS.idFromName(`${site}:${environment}`));
+}
+
+async function digest(value: string): Promise<string> {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function sameSecret(given: string, expected: string): boolean {
+  let difference = given.length ^ expected.length;
+  for (let i = 0; i < expected.length; i++) difference |= given.charCodeAt(i) ^ expected.charCodeAt(i);
+  return difference === 0;
+}
+
+async function readCapped(request: Request): Promise<Uint8Array | null> {
+  const bytes = new Uint8Array(MAX_BYTES);
+  let length = 0;
+  const reader = request.body?.getReader();
+  while (reader !== undefined) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (length + value.byteLength > MAX_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    bytes.set(value, length);
+    length += value.byteLength;
+  }
+  return bytes.subarray(0, length);
+}
+
+function decode(bytes: Uint8Array): Report | null {
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+  const parsed = parseFlatObject(text);
+  return parsed === null ? null : toReport(parsed);
+}
+
+async function operate(request: Request, env: Env): Promise<Response> {
+  const name = request.headers.get('x-site');
+  const environment = request.headers.get('x-env') ?? '';
+  const site = Object.values(sites(env)).find((entry) => entry.key === name);
+  if (site === undefined || !site.envs.includes(environment)) return reply(404);
+  const response = await store(env, site.key, environment).fetch(INTERNAL, { method: request.method });
+  return reply(response.status, undefined, response.status === 204 ? null : await response.text());
+}
+
+export async function handle(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  if (url.protocol !== 'https:' || url.pathname !== PATH || request.url.includes('?')) return reply(404);
+
+  if (request.method === 'GET' || request.method === 'DELETE') {
+    const token = request.headers.get('authorization') ?? '';
+    if (env.OPERATOR_TOKEN && sameSecret(token, `Bearer ${env.OPERATOR_TOKEN}`)) return operate(request, env);
+  }
+  if (request.method !== 'POST') return reply(405);
+
+  const origin = request.headers.get('origin') ?? '';
+  const registry = sites(env);
+  const site = origin.startsWith('https://') && Object.hasOwn(registry, origin) ? registry[origin] : undefined;
+  if (site === undefined) return reject(403, 'unknown_origin');
+
+  const limits: Array<[Limiter, string]> = [
+    [env.SOURCE_LIMIT, `${site.key}:${request.headers.get('cf-connecting-ip') ?? ''}`],
+    [env.SITE_LIMIT, site.key],
+    [env.GLOBAL_LIMIT, 'all'],
+  ];
+  for (const [limiter, key] of limits) {
+    if (!(await limiter.limit({ key })).success) {
+      return reject(429, 'throttled', site.key, origin);
+    }
+  }
+
+  const type = (request.headers.get('content-type') ?? '').toLowerCase().replaceAll(' ', '');
+  const encoding = request.headers.get('content-encoding') ?? 'identity';
+  if ((type !== 'text/plain' && type !== 'text/plain;charset=utf-8') || encoding !== 'identity') return reject(415, 'content_type', site.key, origin);
+  if (Number(request.headers.get('content-length') ?? 0) > MAX_BYTES) return reject(413, 'too_large', site.key, origin);
+  const bytes = await readCapped(request);
+  if (bytes === null) return reject(413, 'too_large', site.key, origin);
+  const report = decode(bytes);
+  if (report === null) return reject(400, 'invalid', site.key, origin);
+  if (!env.SDK_VERSIONS.split(',').some((version) => version.trim() === report.sdk)) {
+    return reject(400, 'unknown_version', site.key, origin);
+  }
+  if (!site.envs.includes(report.env)) return reject(403, 'environment', site.key, origin);
+
+  const { attemptId, env: environment, ...fields } = report;
+  const stored = { ...fields, digest: await digest(JSON.stringify([site.key, environment, attemptId])) };
+  try {
+    const response = await store(env, site.key, environment).fetch(INTERNAL, {
+      method: 'POST',
+      body: JSON.stringify(stored),
+    });
+    if (response.ok) return reply(204, origin);
+  } catch {}
+  return reject(503, 'write_failed', site.key, origin);
+}

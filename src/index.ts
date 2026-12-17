@@ -8,6 +8,7 @@ export { Maytes };
 export { MaytesError, MaytesErrorCode } from './errors.js';
 export type { MaytesErrorCodeValue } from './errors.js';
 export type {
+  CheckoutAttemptContext,
   CheckoutClosedDetail,
   CheckoutEventDetail,
   CheckoutFailedDetail,
@@ -29,5 +30,6 @@ export type {
   RenderButtonCleanup,
   RenderButtonMode,
   RenderButtonOptions,
+  Reporting,
 } from './types.js';
 export { SDK_VERSION } from './version.js';

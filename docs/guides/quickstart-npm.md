@@ -31,4 +31,6 @@ const removeButton = maytes.renderButton(document.getElementById('maytes-button'
 - Use `environment: 'sandbox'` with sandbox API credentials while you test, and `'production'` with production credentials when you go live.
 - ESM (`import`) and CommonJS (`require`) builds ship unminified; your bundler minifies them.
 
+The button reports when it is shown to Maytes by default. See [Reporting](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/reporting.md) to turn that off or to opt in to launch diagnostics with the `reporting` option.
+
 Next: [API reference](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/api.md) · [Events](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/events.md) · [Troubleshooting](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/troubleshooting.md)

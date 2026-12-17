@@ -10,6 +10,7 @@ import type {
   OpenCheckoutOptions,
   OpenCheckoutResult,
   RenderButtonCleanup,
+  Reporting,
   RenderButtonMode,
   RenderButtonOptions,
 } from '@maytes/checkout-button';
@@ -23,7 +24,7 @@ export interface ElementConfigFailedDetail {
 
 export type MaytesElementFailedDetail = CheckoutFailedDetail | ElementConfigFailedDetail;
 
-const OBSERVED_ATTRIBUTES = ['environment', 'nonce', 'mode', 'label', 'block', 'radius', 'height'];
+const OBSERVED_ATTRIBUTES = ['environment', 'nonce', 'mode', 'label', 'block', 'radius', 'height', 'reporting'];
 const INSTANCE_ATTRIBUTES = new Set(['environment', 'nonce']);
 
 const FORWARDED_EVENTS = new Map<string, string>([
@@ -32,8 +33,6 @@ const FORWARDED_EVENTS = new Map<string, string>([
   ['maytes:checkout-redirected', 'maytes-redirected'],
   ['maytes:checkout-failed', 'maytes-failed'],
 ]);
-
-const LAUNCH_ENDING_EVENTS = new Set(['maytes:checkout-closed', 'maytes:checkout-redirected', 'maytes:checkout-failed']);
 
 type SdkEventDetail = CheckoutOpenedDetail | CheckoutClosedDetail | CheckoutRedirectedDetail | CheckoutFailedDetail;
 
@@ -78,6 +77,14 @@ export class MaytesCheckoutButtonElement extends BaseElement {
     this.mount();
   }
 
+  get reporting(): Reporting | null {
+    return this.getAttribute('reporting') as Reporting | null;
+  }
+
+  set reporting(mode: Reporting | null | undefined) {
+    this.setAttribute('reporting', mode ?? 'off');
+  }
+
   get instanceId(): string | null {
     return this.maytes?.instanceId ?? null;
   }
@@ -88,6 +95,13 @@ export class MaytesCheckoutButtonElement extends BaseElement {
   }
 
   connectedCallback(): void {
+    const own = this as unknown as Record<string, unknown>;
+    for (const name of ['createCheckout', 'reporting']) {
+      if (!Object.prototype.hasOwnProperty.call(this, name)) continue;
+      const value = own[name];
+      delete own[name];
+      own[name] = value;
+    }
     this.mount();
   }
 
@@ -101,6 +115,10 @@ export class MaytesCheckoutButtonElement extends BaseElement {
     if (previous === next) return;
     if (this.maytes === null) {
       this.mount();
+      return;
+    }
+    if (name === 'reporting') {
+      this.maytes.setReporting?.(this.reporting ?? 'shown');
       return;
     }
     if (INSTANCE_ATTRIBUTES.has(name)) {
@@ -117,8 +135,9 @@ export class MaytesCheckoutButtonElement extends BaseElement {
     try {
       maytes = Maytes(
         {
-          createCheckout: () => this.startCheckout(),
+          createCheckout: (...args) => this.startCheckout(...args),
           environment: this.getAttribute('environment') as MaytesEnvironment,
+          reporting: this.reporting ?? 'shown',
         },
         nonce === null ? undefined : { cspNonce: nonce },
       );
@@ -127,6 +146,7 @@ export class MaytesCheckoutButtonElement extends BaseElement {
       return;
     }
     this.maytes = maytes;
+    maytes.onBusyChange((busy) => this.busyChanged(busy));
     this.listen();
     this.renderButton(maytes);
   }
@@ -159,12 +179,11 @@ export class MaytesCheckoutButtonElement extends BaseElement {
     const detail = (event as CustomEvent<SdkEventDetail | undefined>).detail;
     if (detail?.instanceId !== maytes.instanceId) return;
     this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
-    if (LAUNCH_ENDING_EVENTS.has(event.type)) this.launchEnded();
   };
 
-  private launchEnded(): void {
-    this.launching = false;
-    if (!this.recreatePending) return;
+  private busyChanged(busy: boolean): void {
+    this.launching = busy;
+    if (busy || !this.recreatePending) return;
     this.recreatePending = false;
     queueMicrotask(() => this.recreateWhenIdle());
   }
@@ -188,13 +207,12 @@ export class MaytesCheckoutButtonElement extends BaseElement {
     this.dispatchEvent(new CustomEvent('maytes-failed', { detail, bubbles: true, composed: true }));
   }
 
-  private startCheckout(): ReturnType<CreateCheckoutFn> {
+  private startCheckout(...args: Parameters<CreateCheckoutFn>): ReturnType<CreateCheckoutFn> {
     const callback = this.checkoutCallback;
     if (callback === null) {
       return Promise.reject(new MaytesError(MaytesErrorCode.Config, '<maytes-checkout-button> has no createCheckout'));
     }
-    this.launching = true;
-    return callback();
+    return callback(...args);
   }
 
   private unmount(): void {

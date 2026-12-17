@@ -72,7 +72,7 @@ describe('createInstanceState config passthrough', () => {
     expect(state.overlayEl).toBeNull();
     expect(state.overlayDetach).toBeNull();
     expect(state.popupWindow).toBeNull();
-    expect(state.popupNavigated).toBe(false);
+    expect(state.end).toBeNull();
     expect(state.popupPollHandle).toBeNull();
     expect(state.teardowns).toEqual(new Set());
   });

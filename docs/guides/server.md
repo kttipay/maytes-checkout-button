@@ -56,6 +56,10 @@ app.post('/api/maytes/checkout', async (req, res) => {
 });
 ```
 
+## Retries and duplicate checkouts
+
+`createCheckout` can run again for the same order: after a timeout, after a cancelled launch or when the shopper comes back and clicks again. Cancelling in the browser does not stop a request your server already received. Keep the checkout you created for an order and cart, and return it again while it is still open and the cart is unchanged, instead of creating a second one. Create a new one once the cart changes, the checkout expires or it has been paid.
+
 ## Taking the money
 
 The button only opens the checkout. Your server finishes the payment:

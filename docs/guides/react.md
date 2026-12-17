@@ -85,4 +85,6 @@ Track `maytesSelected` from the Payment Element's `change` event (`event.value.t
 - Works with React 18 and 19, StrictMode and server rendering (Next.js); the entry is marked `"use client"`.
 - React is an optional peer dependency: the core and the CDN script don't include it.
 
+The button reports when it is shown to Maytes by default. See [Reporting](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/reporting.md) to turn that off or to opt in to launch diagnostics with the provider's `reporting` prop.
+
 Next: [API reference](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/api.md) · [Troubleshooting](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/troubleshooting.md)

@@ -1,4 +1,5 @@
-import type { MaytesOptions, MaytesInternalOptions } from './types.js';
+import { reportingMode } from './report.js';
+import type { MaytesOptions, MaytesInternalOptions, Reporting } from './types.js';
 
 export interface InstanceState {
   config: MaytesOptions & MaytesInternalOptions;
@@ -9,7 +10,10 @@ export interface InstanceState {
   overlayDetach: (() => void) | null;
   restoreDetach: (() => void) | null;
   popupWindow: Window | null;
-  popupNavigated: boolean;
+  end: ((explicit?: boolean) => void) | null;
+  reporting: Reporting;
+  generation: number;
+  watchers: Set<() => void>;
   popupName: string;
   popupPollHandle: ReturnType<typeof setInterval> | null;
   destroyed: boolean;
@@ -50,7 +54,10 @@ export function createInstanceState(
     overlayDetach: null,
     restoreDetach: null,
     popupWindow: null,
-    popupNavigated: false,
+    end: null,
+    reporting: reportingMode(options.reporting),
+    generation: 0,
+    watchers: new Set(),
     popupName: `maytes-checkout-${randomId()}`,
     popupPollHandle: null,
     destroyed: false,

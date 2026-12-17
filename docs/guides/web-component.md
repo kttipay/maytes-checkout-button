@@ -3,6 +3,7 @@
 One standard custom element for plain HTML, Vue/Nuxt, Angular, Svelte/SvelteKit, Solid and React 19.
 
 - **Attributes** for options: `environment` (required), `mode`, `label`, `block`, `radius`, `height`, `nonce`.
+- **Property and attribute** `reporting`: `'off'`, `'shown'` (default) or `'attempts'`. See [Reporting](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/reporting.md).
 - **Property** `createCheckout`: your async function that asks your server for a checkout and returns `{ checkoutId, checkoutUrl? }`. Nothing renders until it is set.
 - **Events** on the element, for this element only: `maytes-opened`, `maytes-closed`, `maytes-redirected`, `maytes-failed`. They bubble and carry the same `detail` as the [`maytes:checkout-*` events](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/events.md).
 - **Method** `open({ mode })`: starts the checkout from your own button, like [`openCheckout()`](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/own-button.md).
@@ -105,5 +106,7 @@ payButton.addEventListener('click', () => {
 ```
 
 React 19 sets `createCheckout` as a property on the element directly. For TypeScript, add `'maytes-checkout-button'` to `JSX.IntrinsicElements`.
+
+The button reports when it is shown to Maytes by default. See [Reporting](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/reporting.md) to turn that off or to opt in to launch diagnostics with the element's `reporting` attribute or property.
 
 Next: [Events](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/events.md) · [Using your own button](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/own-button.md)

@@ -21,6 +21,8 @@ If your policy restricts connections (`connect-src`, or `default-src` without it
 
 The first time a button is on screen on a page, the SDK requests an empty file from `js.maytes.co` so that Maytes can count how often buttons are shown on each site. This happens in `sandbox` as well as `production`. The request carries your site's origin (not the page address), the SDK version and the environment, for example `button-shown.txt?v=1.2.2&env=production`, and no cookies or shopper identifiers. As with any request, Cloudflare receives the shopper's IP address and browser details.
 
+`reporting: 'off'` stops this request. `reporting: 'attempts'`, which you have to choose, also sends up to two small reports per checkout launch to `https://js.maytes.co/v1/button-events`, so allow that origin in `connect-src` if you use it. [Reporting](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/reporting.md) lists every field.
+
 If your policy blocks the request, the button works as usual, and the browser reports the policy violation.
 
 ## Styles

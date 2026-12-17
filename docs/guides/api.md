@@ -8,8 +8,9 @@ Every option, method and default of the `@maytes/checkout-button` browser SDK.
 
 | Option | Type | Description |
 |---|---|---|
-| `createCheckout` | `() => Promise<{ checkoutId: string; checkoutUrl?: string }>` | Required. Called when the shopper clicks; asks your server for a checkout. Throw (or reject) to report a failure. |
+| `createCheckout` | `(context?) => Promise<{ checkoutId: string; checkoutUrl?: string }>` | Required. Called when the shopper clicks; asks your server for a checkout. Throw (or reject) to report a failure. `context` is passed only for a launch that sends [attempt reports](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/reporting.md); leave it out of your checkout request. The SDK stops waiting after 30 seconds. |
 | `environment` | `'sandbox' \| 'production'` | Required. Which Maytes environment the checkout opens in when you don't return `checkoutUrl`: `sandbox` opens `https://sandbox-checkout.maytes.co`, `production` opens `https://checkout.maytes.co`. |
+| `reporting` | `'off' \| 'shown' \| 'attempts'` | Optional, default `'shown'`. What the button reports to Maytes. Any other value means `'off'`. See [Reporting](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/reporting.md). |
 
 Returns a `MaytesSDK` instance. Invalid options throw `MaytesError` with `code: 'CONFIG'`.
 
@@ -23,8 +24,9 @@ An optional second argument, `{ cspNonce }`, sets a nonce on the styles the SDK 
 | `openCheckout({ mode?, redirectOverlay? })` | `Promise<OpenCheckoutResult>` | Starts the checkout from your own button, exactly as a click on the rendered button does. Takes the same `mode` and `redirectOverlay` as `renderButton()`. Call it inside your click handler, before any `await`. Resolves with how the launch ended and never rejects. See [Using your own button](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/own-button.md). |
 | `redirectToCheckout({ checkoutId, replace? })` | `void` | Sends the current tab to a checkout you already created, without a button. `replace: true` replaces the history entry. Inside an iframe it navigates the top-level window and throws `MaytesError` if the browser refuses. |
 | `instanceId` | `string` | Read-only id of this instance. Every `maytes:checkout-*` event carries it as `event.detail.instanceId`. |
-| `onBusyChange(listener)` | `() => void` | Calls `listener(true)` when a launch on this instance starts and `listener(false)` when it ends; returns a function that stops listening. Useful to disable your own Pay button. |
+| `onBusyChange(listener)` | `() => void` | Calls `listener(true)` when a launch on this instance starts and `listener(false)` when it ends. After a same-tab launch it stays busy until the page leaves, comes back from the back button, or is still visible 8 seconds later. Returns a function that stops listening. Useful to disable your own Pay button. |
 | `checkoutUrl({ checkoutId })` | `string` | Builds the hosted checkout URL for a checkout you already created. |
+| `setReporting?(mode)` | `void` | Changes `reporting` without recreating the instance. Reports for a launch already under way stop. |
 | `destroy()` | `void` | Tears down the instance: buttons, listeners, the overlay and a popup that hasn't loaded yet. Idempotent. |
 
 Call `destroy()` when the page or component goes away, or when you need an instance with a different `environment`. Don't call it because your own code saw the payment succeed: that can tear down a checkout that's still in progress. To remove one button, call the function `renderButton()` returned.
@@ -40,7 +42,7 @@ Call `destroy()` when the page or component goes away, or when you need an insta
 | `height` | `number` | the default height | Button height in whole pixels, from 40 to 55. A button with a `height` keeps its label on one line. |
 | `redirectOverlay` | `boolean` | `false` | `true` shows the Maytes loading overlay while `createCheckout` runs whenever the checkout opens in the same tab (redirect mode, phones, blocked popups). See [Popup, redirect and iframes](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/launch-behaviour.md). |
 
-Two buttons rendered from one instance share one checkout at a time: clicks and `openCheckout()` are ignored while that instance's `createCheckout` is running.
+Two buttons rendered from one instance share one checkout at a time: clicks and `openCheckout()` are ignored while that instance has a launch under way, including the moments a same-tab launch is leaving the page.
 
 ## Fitting next to wallet buttons
 

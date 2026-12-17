@@ -10,12 +10,15 @@ Receives the opt-in launch reports the SDK posts to `https://js.maytes.co/v1/but
 { "https://shop.example": { "key": "s1", "envs": ["sandbox"] } }
 ```
 
+A site can also set `"amplitude": true` to have the Worker forward each accepted report to Amplitude as an event (`button_launch_started`, `button_navigation_requested`, `button_launch_failed`, `button_launch_cancelled`). Forwarding is off by default, needs the `AMPLITUDE_API_KEY` secret, and happens after the report is stored and the shopper's request has been answered, so Amplitude being slow or down changes nothing for the shopper. The event's device is the attempt's digest, so no raw attempt ID, origin, address, user ID or location is sent; the properties are `site`, `env`, `sdk`, `source`, `mode` and, where they apply, `target` or `reason`. Repeated reports are dropped by `insert_id`. EU projects set `AMPLITUDE_URL` to `https://api.eu.amplitude.com/2/httpapi`. A refused or failed forward is logged as `{"forward": "amplitude_failed", "site": key, "reason": status}`. Check the project's own IP and location settings in Amplitude too.
+
 `SDK_VERSIONS` is a comma-separated list of accepted SDK versions. Add a version here and deploy before publishing it, and keep every version shops still pin.
 
 `OPERATOR_TOKEN` is a secret. Without it the totals cannot be read.
 
 ```sh
 npx wrangler secret put OPERATOR_TOKEN -c worker/wrangler.jsonc
+npx wrangler secret put AMPLITUDE_API_KEY -c worker/wrangler.jsonc
 npx wrangler deploy -c worker/wrangler.jsonc
 ```
 

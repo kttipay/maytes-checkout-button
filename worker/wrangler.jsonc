@@ -6,7 +6,7 @@
   "preview_urls": false,
   "routes": [{ "pattern": "js.maytes.co/v1/button-events", "zone_name": "maytes.co" }],
   "vars": {
-    "SITES": "{\"https://demo.maytes.co\": {\"key\": \"s1\", \"envs\": [\"sandbox\"], \"amplitude\": true}, \"https://maytes-merchants.netlify.app\": {\"key\": \"s1\", \"envs\": [\"sandbox\"], \"amplitude\": true}}",
+    "SITES": "{\"https://demo.maytes.co\": {\"key\": \"s1\", \"envs\": [\"sandbox\", \"production\"], \"amplitude\": true}, \"https://maytes-merchants.netlify.app\": {\"key\": \"s1\", \"envs\": [\"sandbox\", \"production\"], \"amplitude\": true}}",
     "SDK_VERSIONS": "1.2.2,1.3.0"
   },
   "durable_objects": { "bindings": [{ "name": "REPORTS", "class_name": "ReportStore" }] },

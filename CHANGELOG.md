@@ -4,17 +4,19 @@
 
 ### Patch Changes
 
-- [#41](https://github.com/kttipay/maytes-checkout-button/pull/41) [`3f496ea`](https://github.com/kttipay/maytes-checkout-button/commit/3f496ea7cf9eb0c63aa6804236bb975f8bd63168) Thanks [@kos-maytes](https://github.com/kos-maytes)! - The first time a button is on screen on a page in production, the SDK now requests an empty file from `js.maytes.co`, so Maytes can count how often buttons are shown on each site. The request carries your site's origin, not the page address, and no cookies or shopper identifiers. If your Content Security Policy restricts connections, allow `https://js.maytes.co`.
+- [#41](https://github.com/kttipay/maytes-checkout-button/pull/41) [`3f496ea`](https://github.com/kttipay/maytes-checkout-button/commit/3f496ea7cf9eb0c63aa6804236bb975f8bd63168) Thanks [@kos-maytes](https://github.com/kos-maytes)! - The first time a button is on screen on a page, the SDK now requests an empty file from `js.maytes.co`, so Maytes can count how often buttons are shown on each site. The request carries your site's origin, not the page address, and no cookies or shopper identifiers. If your Content Security Policy restricts connections, allow `https://js.maytes.co`.
+
+- [#43](https://github.com/kttipay/maytes-checkout-button/pull/43) [`74d61ba`](https://github.com/kttipay/maytes-checkout-button/commit/74d61ba6f941edc5a1d3a7a99278cde4bc6751ff) Thanks [@kos-maytes](https://github.com/kos-maytes)! - The request that counts shown buttons now also carries the SDK version and the environment, for example `button-shown.txt?v=1.2.2&env=production`, so Maytes can see which versions are running and tell live traffic from test traffic. It is now sent from `sandbox` as well as `production`. Nothing else about the request changes: still your site's origin only, no cookies and no shopper identifiers. If your Content Security Policy restricts connections, `https://js.maytes.co` must be allowed in `sandbox` too.
 
 <!-- @hash-sri-start -->
 
 **SRI hashes** (use these in `<script integrity="..." crossorigin="anonymous">`):
 
 ```
-checkout-button.js   sha384-G6ndxsX7NtaBjd3aLGijvWiX68qtlZf2ZZM7niOM4BdGf7GfhBTLV+zddFn9Fwcv
-checkout-button.mjs  sha384-jpTY4k05BKmH5A0XT0rBbFlKzpaFm1Rn/WufcDLxZBaNT7+zdozGYxLwF5htO8H8
-checkout-button.cjs  sha384-iCrUU20sZd27Q84Wg4ivFE0Ok4PGIyazCDpcMzn192cNkIw4dz721D4pd+1B8o4K
-checkout-button.element.js  sha384-kdARzclBvb6R1XhE4ZHX+2wbdERMtXJ3FNr3UErD32+xEw2MTeyjh7QnxLm3jnJs
+checkout-button.js   sha384-O637mWiBxBxuHUL1Z8DEP4WNv6NFXA4RbPAxRcCcohk22QSNZ4onfSccppR2LMqX
+checkout-button.mjs  sha384-wJhHGEIzhqrpZTFr0sRIcy4XOpPvc4nUkAFgO80PCLqoqusYS/eN9TSsxjAEu/xO
+checkout-button.cjs  sha384-ij1a73gSLgiLMJA8Nbq5RgVaU22TYJDha7IwMytDWH7wSzvc7qnXQv6eX16Rel/N
+checkout-button.element.js  sha384-0NGPPv4CZJhlwe6mLRUOKO1d8J+12slwG50ljPZhMIYXJtqSZ/FQck29Qr0/C/uc
 ```
 
 **SemVer CDN links** (readable production pins; use with the SRI hashes above):
@@ -26,10 +28,10 @@ checkout-button.element.js  sha384-kdARzclBvb6R1XhE4ZHX+2wbdERMtXJ3FNr3UErD32+xE
 
 **Hashed CDN links** (byte-level production pins; use with the SRI hashes above):
 
-- [checkout-button.9b40e2d7.js](https://js.maytes.co/checkout-button.9b40e2d7.js)
-- [checkout-button.0daba70a.mjs](https://js.maytes.co/checkout-button.0daba70a.mjs)
-- [checkout-button.7e63520c.cjs](https://js.maytes.co/checkout-button.7e63520c.cjs)
-- [checkout-button.element.6ca1fccf.js](https://js.maytes.co/checkout-button.element.6ca1fccf.js)
+- [checkout-button.04095521.js](https://js.maytes.co/checkout-button.04095521.js)
+- [checkout-button.f27aed41.mjs](https://js.maytes.co/checkout-button.f27aed41.mjs)
+- [checkout-button.e2e68c80.cjs](https://js.maytes.co/checkout-button.e2e68c80.cjs)
+- [checkout-button.element.1ebc176a.js](https://js.maytes.co/checkout-button.element.1ebc176a.js)
 
 <!-- @hash-sri-end -->
 ## 1.2.1

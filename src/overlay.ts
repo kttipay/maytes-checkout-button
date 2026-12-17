@@ -79,6 +79,7 @@ function buildOverlay(host: Document, state: InstanceState, variant: OverlayVari
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault();
     if (state.popupWindow !== null && !state.popupWindow.closed) state.popupWindow.close();
+    state.end?.(true);
     hideOverlay(state);
   });
 

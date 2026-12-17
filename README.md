@@ -120,7 +120,7 @@ maytes.renderButton(document.getElementById('maytes-button')!, { block: true });
 
 | Member | Purpose |
 |---|---|
-| `Maytes({ createCheckout, environment })` | Creates an instance. `createCheckout` asks your server for `{ checkoutId, checkoutUrl? }`; `environment` is `'sandbox'` or `'production'`. |
+| `Maytes({ createCheckout, environment, reporting? })` | Creates an instance. `createCheckout` asks your server for `{ checkoutId, checkoutUrl? }`; `environment` is `'sandbox'` or `'production'`; `reporting` is `'shown'` (default), `'off'` or `'attempts'`, see [Reporting](docs/guides/reporting.md). |
 | `renderButton(container, { label, block, mode, radius, height })` | Renders the button and returns a function that removes it. `mode` is `'popup'` (default) or `'redirect'`; `radius` and `height` fit it next to wallet buttons. |
 | `openCheckout({ mode })` | Starts the checkout from your own button, as a click on the rendered button does. See [Using your own button](docs/guides/own-button.md). |
 | `instanceId` | Read-only id of the instance; every `maytes:checkout-*` event carries it in `event.detail`. |

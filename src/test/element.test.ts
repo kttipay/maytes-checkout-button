@@ -362,3 +362,84 @@ describe('<maytes-checkout-button> rendering', () => {
   });
 });
 
+
+describe('<maytes-checkout-button> reporting and upgrade', () => {
+  let restoreLocation: () => void;
+  let originalOpen: typeof window.open;
+  let fetchSpy: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    resetMaytesDomForTests();
+    restoreLocation = installFakeLocation().restore;
+    originalOpen = window.open;
+    window.open = vi.fn(() => makeFakePopup() as unknown as Window) as unknown as typeof window.open;
+    fetchSpy = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('fetch', fetchSpy);
+  });
+
+  afterEach(async () => {
+    document.body.textContent = '';
+    await Promise.resolve();
+    restoreLocation();
+    window.open = originalOpen;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('applies reporting from the attribute and the property without recreating the instance', async () => {
+    const createCheckout = vi.fn(async (..._args: unknown[]) => ({ checkoutId: 'ck' }));
+    const el = element({ environment: 'sandbox', reporting: 'off', mode: 'redirect' });
+    el.createCheckout = createCheckout;
+    document.body.appendChild(el);
+    const id = el.instanceId;
+    el.reporting = 'attempts';
+    expect(el.getAttribute('reporting')).toBe('attempts');
+    expect(el.instanceId).toBe(id);
+    await el.open({ mode: 'redirect' });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(createCheckout.mock.calls[0]).toHaveLength(1);
+  });
+
+  it('reads a null property as off and a removed attribute as the shown default', async () => {
+    const createCheckout = vi.fn(async (..._args: unknown[]) => ({ checkoutId: 'ck' }));
+    const el = element({ environment: 'sandbox', reporting: 'attempts', mode: 'redirect' });
+    el.createCheckout = createCheckout;
+    document.body.appendChild(el);
+    el.reporting = null;
+    expect(el.getAttribute('reporting')).toBe('off');
+    el.setAttribute('reporting', 'attempts');
+    el.removeAttribute('reporting');
+    expect(el.reporting).toBeNull();
+    await el.open({ mode: 'redirect' });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(createCheckout.mock.calls[0]).toEqual([]);
+  });
+
+  it('keeps a property assigned before the element was defined', () => {
+    class Late extends MaytesCheckoutButtonElement {}
+    const el = document.createElement('maytes-late-button') as MaytesCheckoutButtonElement;
+    el.setAttribute('environment', 'sandbox');
+    document.body.appendChild(el);
+    const createCheckout = async () => ({ checkoutId: 'ck' });
+    el.createCheckout = createCheckout;
+    el.reporting = 'off';
+    customElements.define('maytes-late-button', Late);
+    expect(el.createCheckout).toBe(createCheckout);
+    expect(el.getAttribute('reporting')).toBe('off');
+    expect(sdkButton(el)).not.toBeNull();
+  });
+
+  it('stays busy and defers recreation through a same-tab departure', async () => {
+    vi.useFakeTimers();
+    const el = element();
+    el.createCheckout = async () => ({ checkoutId: 'ck' });
+    document.body.appendChild(el);
+    const id = el.instanceId;
+    await el.open({ mode: 'redirect' });
+    el.setAttribute('environment', 'production');
+    expect(el.instanceId).toBe(id);
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(el.instanceId).not.toBe(id);
+    vi.useRealTimers();
+  });
+});

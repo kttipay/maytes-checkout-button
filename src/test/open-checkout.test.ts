@@ -3,17 +3,9 @@ import { Maytes, MaytesError, MaytesErrorCode } from '../index.js';
 import { crossOriginTopWindow, detailOf, withScreenWidth, withTop } from './framing-fakes.js';
 import { makeFakePopup, type FakePopup } from './fake-popup.js';
 import { installFakeLocation } from './fake-location.js';
+import { deferred } from './launch-harness.js';
 import { resetMaytesDomForTests } from './reset-dom.js';
 import type { CreateCheckoutFn, MaytesSDK } from '../types.js';
-
-type Deferred = { promise: Promise<{ checkoutId: string }>; resolve: (v: { checkoutId: string }) => void; reject: (e: unknown) => void };
-
-function deferred(): Deferred {
-  let resolve!: Deferred['resolve'];
-  let reject!: Deferred['reject'];
-  const promise = new Promise<{ checkoutId: string }>((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
-}
 
 function instance(createCheckout: CreateCheckoutFn = async () => ({ checkoutId: 'ck' })): MaytesSDK {
   return Maytes({ createCheckout, environment: 'sandbox' });

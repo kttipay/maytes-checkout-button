@@ -84,7 +84,7 @@ export function renderButton(
   state.busyViews.add(followOwnLaunch);
 
   const handleClick = (): void => {
-    if (state.busy || state.destroyed) return;
+    if (state.busy || state.end || state.destroyed) return;
     launchedHere = true;
     void launchCheckout(state, mode, 'button', redirectOverlay);
   };
@@ -93,7 +93,7 @@ export function renderButton(
   container.appendChild(button);
 
   let cleaned = false;
-  let stopWatching: (() => void) | undefined;
+  let stopWatching: (() => void) | void;
   const teardown = (): void => {
     if (cleaned) return;
     cleaned = true;
@@ -102,10 +102,19 @@ export function renderButton(
     button.remove();
     state.busyViews.delete(followOwnLaunch);
     state.teardowns.delete(teardown);
+    state.watchers.delete(watch);
     releaseStyles();
   };
+  // Re-run by setReporting(): starts the shown watcher unless reporting is `off`, stops it otherwise.
+  // (`stopWatching?.()` yields undefined, which clears the stored stopper.)
+  const watch = (): void => {
+    stopWatching = state.reporting === 'off'
+      ? stopWatching?.()
+      : stopWatching ?? watchShown(button, state.config.environment);
+  };
   state.teardowns.add(teardown);
-  stopWatching = watchShown(button, state.config.environment);
+  state.watchers.add(watch);
+  watch();
 
   return teardown;
 }

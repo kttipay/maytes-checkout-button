@@ -6,9 +6,9 @@ The button reports what happened with `CustomEvent`s on `document`. Use them for
 
 | Event | When | `event.detail` |
 |---|---|---|
-| `maytes:checkout-opened` | The popup opened. | `{ instanceId, source }` |
-| `maytes:checkout-closed` | The popup was closed while your page was still open, usually by the shopper. (When the checkout finishes, it sends your page to your `return_url` instead.) | `{ instanceId, source }` |
-| `maytes:checkout-redirected` | The checkout opened without a popup. | `{ url, target, instanceId, source }`, where `target` is `'self'` (this tab), `'top'` (the page around your iframe) or `'tab'` (a new tab) |
+| `maytes:checkout-opened` | A blank popup opened, before `createCheckout` runs. A `failed` or `closed` event can follow. | `{ instanceId, source }` |
+| `maytes:checkout-closed` | The popup was closed while your page was still open, usually by the shopper. Pressing Esc on the page overlay closes the popup and fires it too. (When the checkout finishes, it sends your page to your `return_url` instead.) Cancelling a launch that has no popup resolves `closed` but fires no event. | `{ instanceId, source }` |
+| `maytes:checkout-redirected` | The page was asked to go to the checkout without a popup. It does not mean the checkout loaded. | `{ url, target, instanceId, source }`, where `target` is `'self'` (this tab), `'top'` (the page around your iframe) or `'tab'` (a new tab) |
 | `maytes:checkout-failed` | The checkout could not open. | `{ reason, cause?, instanceId, source }`, where `reason` is `'create-checkout-rejected'`, `'invalid-shape'` or `'navigation-blocked'` |
 
 ```ts
@@ -40,7 +40,7 @@ document.addEventListener('maytes:checkout-closed', (event) => {
 });
 ```
 
-- `failed` reasons: `create-checkout-rejected` means your `createCheckout` threw or rejected; `invalid-shape` means it didn't resolve to `{ checkoutId, checkoutUrl? }`; `navigation-blocked` means the button is inside an iframe and the browser refused both the top-level navigation and a new tab.
+- `failed` reasons: `create-checkout-rejected` means your `createCheckout` threw, rejected or had not answered after 30 seconds. `invalid-shape` means it didn't resolve to `{ checkoutId, checkoutUrl? }`; `navigation-blocked` means the browser refused to open the checkout, for example when an iframe is denied both the top-level navigation and a new tab.
 - A blocked popup is not a failure: the button opens the checkout in the same tab and dispatches `maytes:checkout-redirected`.
 - There are no completion callbacks by design: in redirect mode your page is gone before the checkout finishes, and the hosted checkout returns the shopper to your `return_url`.
 - In React, Vue or another framework, add listeners when the component mounts and remove them when it unmounts.

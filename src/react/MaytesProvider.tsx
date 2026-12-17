@@ -6,11 +6,13 @@ import type {
   MaytesSDK,
   OpenCheckoutOptions,
   OpenCheckoutResult,
+  Reporting,
 } from '@maytes/checkout-button';
 
 export interface MaytesProviderProps {
   environment: MaytesEnvironment;
   createCheckout: CreateCheckoutFn;
+  reporting?: Reporting;
   children?: ReactNode;
 }
 
@@ -21,17 +23,24 @@ export interface MaytesContextValue {
 
 export const MaytesContext = createContext<MaytesContextValue | null>(null);
 
-export function MaytesProvider({ environment, createCheckout, children }: MaytesProviderProps) {
+export function MaytesProvider(props: MaytesProviderProps) {
+  const { environment, createCheckout, reporting = 'shown', children } = props;
+  const reportingRef = useRef(reporting);
   const createCheckoutRef = useRef(createCheckout);
   const [maytes, setMaytes] = useState<MaytesSDK | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     createCheckoutRef.current = createCheckout;
+    reportingRef.current = reporting;
   });
 
   useEffect(() => {
-    const instance = Maytes({ environment, createCheckout: () => createCheckoutRef.current() });
+    const instance = Maytes({
+      environment,
+      createCheckout: (...args) => createCheckoutRef.current(...args),
+      reporting: reportingRef.current,
+    });
     const stopWatchingBusy = instance.onBusyChange(setBusy);
     setMaytes(instance);
     setBusy(false);
@@ -40,6 +49,10 @@ export function MaytesProvider({ environment, createCheckout, children }: Maytes
       instance.destroy();
     };
   }, [environment]);
+
+  useEffect(() => {
+    maytes?.setReporting(reporting);
+  }, [maytes, reporting]);
 
   const value = useMemo(() => ({ maytes, busy }), [maytes, busy]);
   return <MaytesContext.Provider value={value}>{children}</MaytesContext.Provider>;

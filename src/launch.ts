@@ -4,6 +4,8 @@ import { MaytesError, MaytesErrorCode } from './errors.js';
 import { isSecurityError, navigateTopLevel, viewportWidth } from './framing.js';
 import { hideOverlay, showOverlay } from './overlay.js';
 import { buildCheckoutUrl, isHttpUrl } from './redirect.js';
+import { startAttempt, type Attempt, type FailCode } from './report.js';
+import { ignore } from './shown.js';
 import { POPUP_LOADING_CSS } from './styles.js';
 import type { InstanceState } from './state.js';
 import type {
@@ -13,7 +15,6 @@ import type {
   CheckoutRedirectedDetail,
   LaunchSource,
   OpenCheckoutResult,
-  RedirectTarget,
   RenderButtonMode,
 } from './types.js';
 
@@ -22,6 +23,8 @@ const POPUP_HEIGHT = 800;
 const POPUP_POLL_INTERVAL_MS = 500;
 const MOBILE_MAX_WIDTH = 600;
 const SLOW_NETWORK_DELAY_MS = 8000;
+const CREATE_DEADLINE_MS = 30000;
+const RECOVERY_DELAY_MS = 8000;
 
 function isValidCheckoutResult(value: unknown): value is { checkoutId: string; checkoutUrl?: string } {
   if (typeof value !== 'object' || value === null) return false;
@@ -32,12 +35,6 @@ function isValidCheckoutResult(value: unknown): value is { checkoutId: string; c
     if (!isHttpUrl(obj.checkoutUrl)) return false;
   }
   return true;
-}
-
-function refocusPopup(popup: Window): void {
-  try { popup.focus(); } catch (err) {
-    if (!isSecurityError(err)) throw err;
-  }
 }
 
 export function closePopupWindow(popup: Window | null): void {
@@ -74,18 +71,6 @@ function startPopupPoll(state: InstanceState, onClose: () => void): void {
       onClose();
     }
   }, POPUP_POLL_INTERVAL_MS);
-}
-
-function isMobileViewport(): boolean {
-  return viewportWidth() <= MOBILE_MAX_WIDTH;
-}
-
-function openBlankPopup(state: InstanceState): Window | null {
-  return window.open('about:blank', state.popupName, popupFeatures());
-}
-
-function navigatePopup(popup: Window, url: string): void {
-  popup.location.replace(url);
 }
 
 function removePopupChildren(doc: Document): void {
@@ -132,22 +117,16 @@ function paintPopupLoadingScreen(popup: Window, cspNonce: string | undefined): v
   content.appendChild(slow);
 
   doc.body.appendChild(content);
-  setTimeout(() => { slow.hidden = false; }, SLOW_NETWORK_DELAY_MS);
+  setTimeout(() => { if (!popup.closed) slow.hidden = false; }, SLOW_NETWORK_DELAY_MS);
 }
 
-function eventDetail(state: InstanceState, source: LaunchSource): CheckoutEventDetail {
-  return { instanceId: state.instanceId, source };
+type CheckoutEventType = 'opened' | 'closed' | 'redirected' | 'failed';
+
+function emit(type: CheckoutEventType, detail: CheckoutEventDetail): void {
+  document.dispatchEvent(new CustomEvent(`maytes:checkout-${type}`, { detail }));
 }
 
-function dispatchFailed(origin: CheckoutEventDetail, reason: CheckoutFailedReason, cause?: unknown): void {
-  const detail: CheckoutFailedDetail = cause === undefined ? { ...origin, reason } : { ...origin, reason, cause };
-  document.dispatchEvent(new CustomEvent('maytes:checkout-failed', { detail }));
-}
-
-function dispatchRedirected(origin: CheckoutEventDetail, url: string, target: RedirectTarget): void {
-  const detail: CheckoutRedirectedDetail = { ...origin, url, target };
-  document.dispatchEvent(new CustomEvent('maytes:checkout-redirected', { detail }));
-}
+const warnListener = (): void => console.warn('[maytes/checkout-button] busy listener threw');
 
 export function assertLaunchMode(mode: unknown, caller = 'renderButton'): RenderButtonMode {
   if (mode !== 'redirect' && mode !== 'popup') {
@@ -166,121 +145,173 @@ export function assertRedirectOverlay(value: unknown, caller = 'renderButton'): 
 
 export function setInstanceBusy(state: InstanceState, busy: boolean): void {
   state.busy = busy;
-  for (const view of [...state.busyViews]) view(busy);
+  for (const view of [...state.busyViews]) {
+    if (state.destroyed) return;
+    // Wrapping the call turns both a throwing and a rejecting listener into a warning.
+    void new Promise((done) => done(view(busy))).catch(warnListener);
+  }
 }
 
-function endLaunch(state: InstanceState): void {
-  hideOverlay(state);
-  setInstanceBusy(state, false);
-}
-
-function closeOrphanPopup(state: InstanceState, popup: Window | null): void {
-  closePopupWindow(popup);
+/**
+ * Ends a launch's hold on the instance and, optionally, announces it. While the
+ * event and busy listeners run, `state.end` is `ignore` (truthy), so a listener
+ * that calls `openCheckout()` again resolves `ignored` instead of starting a
+ * launch inside this one.
+ */
+export function release(state: InstanceState, type?: CheckoutEventType, detail?: CheckoutEventDetail): void {
   stopPopupPoll(state);
-  if (state.popupWindow === popup) state.popupWindow = null;
-  endLaunch(state);
+  state.popupWindow = null;
+  state.restoreDetach?.();
+  hideOverlay(state);
+  state.end = ignore;
+  if (type && !state.destroyed) emit(type, detail!);
+  setInstanceBusy(state, false);
+  state.end = null;
 }
 
-function clearOverlayOnRestore(state: InstanceState): void {
-  if (state.restoreDetach !== null) return;
+function holdWhileLeaving(state: InstanceState): void {
+  const timer = setInterval(() => {
+    if (document.visibilityState !== 'hidden') release(state);
+  }, RECOVERY_DELAY_MS);
   const onPageShow = (event: PageTransitionEvent): void => {
-    if (!event.persisted) return;
-    detach();
-    endLaunch(state);
+    if (event.persisted) release(state);
   };
-  const detach = (): void => {
+  window.addEventListener('pageshow', onPageShow);
+  state.restoreDetach = () => {
+    clearInterval(timer);
     window.removeEventListener('pageshow', onPageShow);
     state.restoreDetach = null;
   };
-  window.addEventListener('pageshow', onPageShow);
-  state.restoreDetach = detach;
 }
 
-function navigateAway(
-  state: InstanceState,
-  origin: CheckoutEventDetail,
-  url: string,
-  keepOverlay: boolean,
-): OpenCheckoutResult {
-  const navigation = navigateTopLevel(url, false);
-  if (keepOverlay && (navigation.target === 'self' || navigation.target === 'top')) {
-    setInstanceBusy(state, false);
-    clearOverlayOnRestore(state);
-  } else {
-    endLaunch(state);
+function tryShowOverlay(state: InstanceState, variant?: 'redirect'): void {
+  try {
+    showOverlay(state, variant);
+  } catch {
+    hideOverlay(state);
   }
-  if (navigation.target === null) {
-    console.error('[maytes/checkout-button] could not leave the embedding frame:', navigation.cause);
-    dispatchFailed(origin, 'navigation-blocked', navigation.cause);
-    return { outcome: 'failed', reason: 'navigation-blocked' };
-  }
-  dispatchRedirected(origin, url, navigation.target);
-  return { outcome: 'redirected', target: navigation.target };
 }
 
 function openPopupLoader(state: InstanceState, origin: CheckoutEventDetail): Window | null {
-  const popup = openBlankPopup(state);
-  if (popup === null) return null;
+  let popup: Window | null;
+  try {
+    popup = window.open('about:blank', state.popupName, popupFeatures());
+  } catch {
+    return null;
+  }
+  if (!popup || popup.closed) return null;
   state.popupWindow = popup;
-  state.popupNavigated = false;
-  refocusPopup(popup);
-  paintPopupLoadingScreen(popup, state.config.cspNonce);
-  showOverlay(state);
-  document.dispatchEvent(new CustomEvent('maytes:checkout-opened', { detail: origin }));
+  try {
+    popup.focus();
+    paintPopupLoadingScreen(popup, state.config.cspNonce);
+  } catch {}
+  tryShowOverlay(state);
   startPopupPoll(state, () => {
-    endLaunch(state);
-    document.dispatchEvent(new CustomEvent('maytes:checkout-closed', { detail: origin }));
+    if (state.end) state.end();
+    else release(state, 'closed', origin);
   });
   return popup;
 }
 
-export async function launchCheckout(
+export function launchCheckout(
   state: InstanceState,
   mode: RenderButtonMode,
   source: LaunchSource,
   redirectOverlay = false,
 ): Promise<OpenCheckoutResult> {
-  if (state.busy || state.destroyed) return { outcome: 'ignored' };
-  setInstanceBusy(state, true);
-  const origin = eventDetail(state, source);
-  const shouldUsePopup = mode === 'popup' && !isMobileViewport();
-  const popup = shouldUsePopup ? openPopupLoader(state, origin) : null;
-  if (popup === null && redirectOverlay) showOverlay(state, 'redirect');
-  try {
-    const result = await state.config.createCheckout();
-    if (state.destroyed || (popup !== null && popup.closed)) {
+  if (state.busy || state.end || state.destroyed) return Promise.resolve({ outcome: 'ignored' });
+  return new Promise((resolve) => {
+    const origin: CheckoutEventDetail = { instanceId: state.instanceId, source };
+    let popup: Window | null = null;
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    let attempt: Attempt | undefined;
+    const { generation } = state;
+
+    const settle = (result: OpenCheckoutResult): boolean => {
+      if (state.end !== cancel) return false;
+      state.end = null;
+      clearTimeout(deadline);
+      resolve(result);
+      return true;
+    };
+    const cancel = (explicit?: boolean): void => {
+      if (!settle({ outcome: 'closed' })) return;
+      attempt?.send({ event: 'launch_cancelled', reason: explicit ? 'explicit_cancel' : 'loader_closed' });
       closePopupWindow(popup);
-      return { outcome: 'closed' };
-    }
-    if (!isValidCheckoutResult(result)) {
-      closeOrphanPopup(state, popup);
-      const shapeError = new MaytesError(
-        MaytesErrorCode.Config,
-        'createCheckout must resolve to { checkoutId: string, checkoutUrl?: http(s) URL }',
+      release(state, popup ? 'closed' : undefined, origin);
+    };
+    const fail = (reason: CheckoutFailedReason, code: FailCode, cause?: unknown): void => {
+      if (!settle({ outcome: 'failed', reason })) return;
+      // A rejection after the shop called handledByShop() is the shop's own redirect, not a Maytes failure.
+      attempt?.send(
+        attempt.handled && code === 'create_rejected'
+          ? { event: 'launch_cancelled', reason: 'merchant_redirect' }
+          : { event: 'launch_failed', reason: code },
       );
-      console.error(shapeError);
-      dispatchFailed(origin, 'invalid-shape', shapeError);
-      return { outcome: 'failed', reason: 'invalid-shape' };
-    }
-    const url = result.checkoutUrl ?? buildCheckoutUrl(
-      state.config.environment,
-      state.config.baseUrl,
-      result.checkoutId,
-    );
-    if (popup !== null) {
-      state.popupNavigated = true;
-      navigatePopup(popup, url);
-      return { outcome: 'popup' };
-    }
-    if (shouldUsePopup) {
-      console.warn('[maytes/checkout-button] popup was blocked; redirecting instead');
-    }
-    return navigateAway(state, origin, url, redirectOverlay);
-  } catch (err) {
-    if (popup !== null && popup.closed) return { outcome: 'closed' };
-    closeOrphanPopup(state, popup);
-    console.error('[maytes/checkout-button] createCheckout failed:', err);
-    dispatchFailed(origin, 'create-checkout-rejected', err);
-    return { outcome: 'failed', reason: 'create-checkout-rejected' };
-  }
+      closePopupWindow(popup);
+      console.error(`[maytes/checkout-button] checkout failed: ${code}`);
+      const detail: CheckoutFailedDetail = { ...origin, reason };
+      if (cause !== undefined) detail.cause = cause;
+      release(state, 'failed', detail);
+    };
+
+    // `state.end === cancel` is this launch's token: whichever of settle/cancel/fail runs first
+    // clears it, so late results, poll ticks and the deadline cannot produce a second outcome.
+    // After each step that runs listeners, `state.end !== cancel` means a listener ended us.
+    state.end = cancel;
+    setInstanceBusy(state, true);
+    if (state.end !== cancel) return;
+
+    const shouldUsePopup = mode === 'popup' && viewportWidth() > MOBILE_MAX_WIDTH;
+    popup = shouldUsePopup ? openPopupLoader(state, origin) : null;
+    if (popup) emit('opened', origin);
+    if (state.end !== cancel) return;
+    if (popup === null && redirectOverlay) tryShowOverlay(state, 'redirect');
+
+    deadline = setTimeout(() => fail('create-checkout-rejected', 'timeout'), CREATE_DEADLINE_MS);
+
+    void (async () => {
+      let navigating = false;
+      try {
+        attempt = startAttempt(state, generation, source, mode);
+        const result = await (attempt
+          ? state.config.createCheckout(attempt.context)
+          : state.config.createCheckout());
+        if (state.end !== cancel) return;
+        if (popup?.closed) return cancel();
+        if (!isValidCheckoutResult(result)) {
+          return fail('invalid-shape', 'invalid_result', new MaytesError(
+            MaytesErrorCode.Config,
+            'createCheckout must resolve to { checkoutId: string, checkoutUrl?: http(s) URL }',
+          ));
+        }
+        navigating = true;
+        const url = result.checkoutUrl ?? buildCheckoutUrl(
+          state.config.environment,
+          state.config.baseUrl,
+          result.checkoutId,
+        );
+        if (popup !== null) {
+          popup.location.replace(url);
+          if (settle({ outcome: 'popup' })) attempt?.send({ event: 'navigation_requested', target: 'popup' });
+          return;
+        }
+        if (shouldUsePopup) {
+          console.warn('[maytes/checkout-button] popup was blocked; redirecting instead');
+        }
+        const { target, cause } = navigateTopLevel(url, false);
+        if (target === null) return fail('navigation-blocked', 'navigation_blocked', cause);
+        if (!settle({ outcome: 'redirected', target })) return;
+        attempt?.send({ event: 'navigation_requested', target });
+        const detail: CheckoutRedirectedDetail = { ...origin, url, target };
+        if (target === 'tab') return release(state, 'redirected', detail);
+        holdWhileLeaving(state);
+        emit('redirected', detail);
+      } catch (err) {
+        if (popup?.closed) return cancel();
+        if (navigating) fail('navigation-blocked', 'navigation_error', err);
+        else fail('create-checkout-rejected', 'create_rejected', err);
+      }
+    })();
+  });
 }

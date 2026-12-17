@@ -94,7 +94,7 @@ describe('agent skill', () => {
         if (factory !== null) expect(span, `${file}: ${span}`).toBe('Maytes(options, internal)');
       }
     }
-    expect([...factoryOptions].sort()).toEqual(['baseUrl', 'createCheckout', 'cspNonce', 'environment']);
+    expect([...factoryOptions].sort()).toEqual(['baseUrl', 'createCheckout', 'cspNonce', 'environment', 'reporting']);
   });
 
   it('names only released API in its API list', () => {

@@ -28,4 +28,6 @@ You need an endpoint on your server that creates a Maytes checkout and returns `
 
 Prefer a standard custom element? [`<maytes-checkout-button>`](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/web-component.md) works here too.
 
+The button reports when it is shown to Maytes by default. See [Reporting](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/reporting.md) to turn that off or to opt in to launch diagnostics with the `reporting` option.
+
 Next: [API reference](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/api.md) · [Events](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/events.md) · [Troubleshooting](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/troubleshooting.md)

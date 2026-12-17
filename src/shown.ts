@@ -8,7 +8,8 @@ const VISIBLE_RATIO = 0.5;
 
 type ShownWindow = Window & { [SHOWN_PATHS_KEY]?: Set<string> };
 
-const ignore = (): void => {};
+/** Shared no-op: swallows rejected fire-and-forget fetches and stands in for a missing teardown. */
+export const ignore = (): void => {};
 
 function shownRequestUrl(environment: InternalEnvironment): string {
   return `${SHOWN_URL}?${new URLSearchParams({ v: SDK_VERSION, env: environment })}`;

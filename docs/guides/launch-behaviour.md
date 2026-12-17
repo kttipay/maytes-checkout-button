@@ -4,7 +4,7 @@ Where the Maytes checkout opens on desktop, on phones, when popups are blocked a
 
 ## Where the checkout opens
 
-- **Desktop, `mode: 'popup'` (default):** the button opens a 500 × 800 window immediately on click and shows a Maytes loading screen in it. Your page is covered with a dimmed "Completing checkout with Maytes…" overlay that has a "Return to Maytes" button. Once `createCheckout` resolves, the window loads the checkout. Pressing Esc closes the popup.
+- **Desktop, `mode: 'popup'` (default):** the button opens a 500 × 800 window immediately on click and shows a Maytes loading screen in it. Your page is covered with a dimmed "Completing checkout with Maytes…" overlay that has a "Return to Maytes" button. Once `createCheckout` resolves, the window loads the checkout. Pressing Esc closes the popup. If `createCheckout` has not answered after 30 seconds, the popup closes and the launch fails.
 - **Phones (viewport 600px wide or less):** the same tab, even in popup mode.
 - **Popup blocked:** the same tab. This is a normal outcome, reported with `maytes:checkout-redirected`, not `maytes:checkout-failed`.
 - **`mode: 'redirect'`:** always the same tab.
@@ -24,7 +24,13 @@ const maytes = Maytes({ createCheckout, environment: 'sandbox' });
 maytes.renderButton(document.getElementById('maytes-button')!, { mode: 'redirect', redirectOverlay: true });
 ```
 
-The overlay goes away if `createCheckout` fails, and clears itself when the shopper comes back with the back button. Invalid values throw `MaytesError` (`CONFIG`).
+The overlay goes away if `createCheckout` fails, and clears itself when the shopper comes back with the back button. Pressing Esc while `createCheckout` is still running cancels the launch.
+
+After a same-tab launch the button stays busy while the page leaves, so a second tap within 8 seconds does not create a second checkout. If the page is still visible 8 seconds later, for example because the shopper chose to stay at a "Leave site?" prompt, the button is usable again and the overlay is removed. Invalid values throw `MaytesError` (`CONFIG`).
+
+## Strict opener policies
+
+If your page or the checkout destination sends `Cross-Origin-Opener-Policy: same-origin`, the browser can disconnect the popup from your page. The button then reports `maytes:checkout-closed` and unlocks while the checkout window is still open. Use `mode: 'redirect'` on such pages. `closed` never tells you whether the shopper paid.
 
 ## Inside an iframe
 

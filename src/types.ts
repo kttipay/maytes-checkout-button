@@ -7,11 +7,19 @@ export interface CreateCheckoutResult {
   checkoutUrl?: string;
 }
 
-export type CreateCheckoutFn = () => Promise<CreateCheckoutResult>;
+export type Reporting = 'off' | 'shown' | 'attempts';
+
+export interface CheckoutAttemptContext {
+  readonly attemptId: string;
+  readonly handledByShop: () => void;
+}
+
+export type CreateCheckoutFn = (context?: CheckoutAttemptContext) => Promise<CreateCheckoutResult>;
 
 export interface MaytesOptions {
   createCheckout: CreateCheckoutFn;
   environment: MaytesEnvironment;
+  reporting?: Reporting;
 }
 
 export interface MaytesInternalOptions {
@@ -83,6 +91,7 @@ export interface MaytesSDK {
   onBusyChange(listener: (busy: boolean) => void): () => void;
   redirectToCheckout(options: RedirectOptions): void;
   checkoutUrl(options: CheckoutUrlOptions): string;
+  setReporting(mode: Reporting | null | undefined): void;
   destroy(): void;
 }
 

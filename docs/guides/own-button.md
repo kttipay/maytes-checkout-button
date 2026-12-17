@@ -30,11 +30,11 @@ payButton.addEventListener('click', async () => {
 
 | `outcome` | Meaning |
 |---|---|
-| `popup` | The popup loaded the Maytes checkout. |
-| `redirected` | The page (or the top window, or a new tab: `target`) went to the Maytes checkout. |
-| `failed` | `createCheckout` failed or returned the wrong shape, or every way out of an iframe was refused (`reason`, same as `maytes:checkout-failed`). |
-| `closed` | The customer closed the popup before the checkout loaded. |
-| `ignored` | A checkout launch from this instance was already in flight. |
+| `popup` | The popup was sent to the Maytes checkout. |
+| `redirected` | The page (or the top window, or a new tab: `target`) was asked to go to the Maytes checkout. |
+| `failed` | `createCheckout` failed, had not answered after 30 seconds or returned the wrong shape, the browser refused to open the checkout, or every way out of an iframe was refused (`reason`, same as `maytes:checkout-failed`). |
+| `closed` | The launch was cancelled before the checkout opened: the popup was closed, Esc was pressed, or the instance was destroyed. |
+| `ignored` | A checkout launch from this instance was already under way. |
 
 It never rejects. It throws `MaytesError` (`CONFIG`) synchronously on a destroyed instance or an invalid `mode`. Buttons rendered by the same instance ignore clicks while any launch is in flight.
 

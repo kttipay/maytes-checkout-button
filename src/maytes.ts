@@ -74,6 +74,7 @@ export const Maytes: MaytesFactory = (options, internal) => {
       return checkoutUrl(opts);
     },
     setReporting(mode) {
+      // Unlike the constructor option, clearing the value here means `off`, never the `shown` default.
       const next = reportingMode(mode ?? null);
       if (state.destroyed || next === state.reporting) return;
       state.reporting = next;

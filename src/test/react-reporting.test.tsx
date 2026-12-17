@@ -44,4 +44,18 @@ describe('MaytesProvider reporting', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(2);
     expect(createCheckout.mock.calls[0]).toHaveLength(1);
   });
+
+  it('falls back to the shown default when the prop is removed, which sends no attempt reports', async () => {
+    const createCheckout = vi.fn(async (..._args: unknown[]) => ({ checkoutId: 'ck' }));
+    const tree = (reporting?: Reporting) => (
+      <MaytesProvider environment="sandbox" createCheckout={createCheckout as CreateCheckoutFn} {...(reporting ? { reporting } : {})}>
+        <Probe />
+      </MaytesProvider>
+    );
+    const view = render(tree('attempts'));
+    view.rerender(tree());
+    await act(async () => { await api.openCheckout(); });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(createCheckout.mock.calls[0]).toEqual([]);
+  });
 });

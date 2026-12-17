@@ -105,6 +105,8 @@ export function renderButton(
     state.watchers.delete(watch);
     releaseStyles();
   };
+  // Re-run by setReporting(): starts the shown watcher unless reporting is `off`, stops it otherwise.
+  // (`stopWatching?.()` yields undefined, which clears the stored stopper.)
   const watch = (): void => {
     stopWatching = state.reporting === 'off'
       ? stopWatching?.()

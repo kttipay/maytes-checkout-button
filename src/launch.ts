@@ -4,7 +4,8 @@ import { MaytesError, MaytesErrorCode } from './errors.js';
 import { isSecurityError, navigateTopLevel, viewportWidth } from './framing.js';
 import { hideOverlay, showOverlay } from './overlay.js';
 import { buildCheckoutUrl, isHttpUrl } from './redirect.js';
-import { startAttempt, type Attempt } from './report.js';
+import { startAttempt, type Attempt, type FailCode } from './report.js';
+import { ignore } from './shown.js';
 import { POPUP_LOADING_CSS } from './styles.js';
 import type { InstanceState } from './state.js';
 import type {
@@ -119,11 +120,11 @@ function paintPopupLoadingScreen(popup: Window, cspNonce: string | undefined): v
   setTimeout(() => { if (!popup.closed) slow.hidden = false; }, SLOW_NETWORK_DELAY_MS);
 }
 
-function emit(type: string, detail: CheckoutEventDetail): void {
+type CheckoutEventType = 'opened' | 'closed' | 'redirected' | 'failed';
+
+function emit(type: CheckoutEventType, detail: CheckoutEventDetail): void {
   document.dispatchEvent(new CustomEvent(`maytes:checkout-${type}`, { detail }));
 }
-
-const ignore = (): void => {};
 
 const warnListener = (): void => console.warn('[maytes/checkout-button] busy listener threw');
 
@@ -146,11 +147,18 @@ export function setInstanceBusy(state: InstanceState, busy: boolean): void {
   state.busy = busy;
   for (const view of [...state.busyViews]) {
     if (state.destroyed) return;
+    // Wrapping the call turns both a throwing and a rejecting listener into a warning.
     void new Promise((done) => done(view(busy))).catch(warnListener);
   }
 }
 
-export function release(state: InstanceState, type?: string, detail?: CheckoutEventDetail): void {
+/**
+ * Ends a launch's hold on the instance and, optionally, announces it. While the
+ * event and busy listeners run, `state.end` is `ignore` (truthy), so a listener
+ * that calls `openCheckout()` again resolves `ignored` instead of starting a
+ * launch inside this one.
+ */
+export function release(state: InstanceState, type?: CheckoutEventType, detail?: CheckoutEventDetail): void {
   stopPopupPoll(state);
   state.popupWindow = null;
   state.restoreDetach?.();
@@ -228,14 +236,18 @@ export function launchCheckout(
     };
     const cancel = (explicit?: boolean): void => {
       if (!settle({ outcome: 'closed' })) return;
-      attempt?.send('launch_cancelled', { reason: explicit ? 'explicit_cancel' : 'loader_closed' });
+      attempt?.send({ event: 'launch_cancelled', reason: explicit ? 'explicit_cancel' : 'loader_closed' });
       closePopupWindow(popup);
       release(state, popup ? 'closed' : undefined, origin);
     };
-    const fail = (reason: CheckoutFailedReason, code: string, cause?: unknown): void => {
+    const fail = (reason: CheckoutFailedReason, code: FailCode, cause?: unknown): void => {
       if (!settle({ outcome: 'failed', reason })) return;
-      const handled = attempt?.handled && code === 'create_rejected';
-      attempt?.send(handled ? 'launch_cancelled' : 'launch_failed', { reason: handled ? 'merchant_redirect' : code });
+      // A rejection after the shop called handledByShop() is the shop's own redirect, not a Maytes failure.
+      attempt?.send(
+        attempt.handled && code === 'create_rejected'
+          ? { event: 'launch_cancelled', reason: 'merchant_redirect' }
+          : { event: 'launch_failed', reason: code },
+      );
       closePopupWindow(popup);
       console.error(`[maytes/checkout-button] checkout failed: ${code}`);
       const detail: CheckoutFailedDetail = { ...origin, reason };
@@ -243,12 +255,16 @@ export function launchCheckout(
       release(state, 'failed', detail);
     };
 
+    // `state.end === cancel` is this launch's token: whichever of settle/cancel/fail runs first
+    // clears it, so late results, poll ticks and the deadline cannot produce a second outcome.
+    // After each step that runs listeners, `state.end !== cancel` means a listener ended us.
     state.end = cancel;
     setInstanceBusy(state, true);
     if (state.end !== cancel) return;
 
     const shouldUsePopup = mode === 'popup' && viewportWidth() > MOBILE_MAX_WIDTH;
-    if (shouldUsePopup && (popup = openPopupLoader(state, origin))) emit('opened', origin);
+    popup = shouldUsePopup ? openPopupLoader(state, origin) : null;
+    if (popup) emit('opened', origin);
     if (state.end !== cancel) return;
     if (popup === null && redirectOverlay) tryShowOverlay(state, 'redirect');
 
@@ -277,7 +293,7 @@ export function launchCheckout(
         );
         if (popup !== null) {
           popup.location.replace(url);
-          if (settle({ outcome: 'popup' })) attempt?.send('navigation_requested', { target: 'popup' });
+          if (settle({ outcome: 'popup' })) attempt?.send({ event: 'navigation_requested', target: 'popup' });
           return;
         }
         if (shouldUsePopup) {
@@ -286,10 +302,9 @@ export function launchCheckout(
         const { target, cause } = navigateTopLevel(url, false);
         if (target === null) return fail('navigation-blocked', 'navigation_blocked', cause);
         if (!settle({ outcome: 'redirected', target })) return;
-        attempt?.send('navigation_requested', { target });
+        attempt?.send({ event: 'navigation_requested', target });
         const detail: CheckoutRedirectedDetail = { ...origin, url, target };
         if (target === 'tab') return release(state, 'redirected', detail);
-        if (!redirectOverlay) hideOverlay(state);
         holdWhileLeaving(state);
         emit('redirected', detail);
       } catch (err) {

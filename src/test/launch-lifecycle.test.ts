@@ -1,16 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Maytes } from '../index.js';
 import { makeFakePopup, type FakePopup } from './fake-popup.js';
-import { installFakeLocation } from './fake-location.js';
+import { deferred, installLaunchHarness } from './launch-harness.js';
 import { resetMaytesDomForTests } from './reset-dom.js';
-import type { CreateCheckoutFn, CreateCheckoutResult, MaytesSDK } from '../types.js';
-
-function deferred() {
-  let resolve!: (v: CreateCheckoutResult) => void;
-  let reject!: (e: unknown) => void;
-  const promise = new Promise<CreateCheckoutResult>((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
-}
+import type { CreateCheckoutFn, MaytesSDK } from '../types.js';
 
 const EVENTS = ['opened', 'closed', 'redirected', 'failed'] as const;
 
@@ -18,8 +11,7 @@ describe('launch lifecycle', () => {
   let popup: FakePopup;
   let openSpy: ReturnType<typeof vi.fn>;
   let assignSpy: ReturnType<typeof vi.fn>;
-  let restoreLocation: () => void;
-  let originalOpen: typeof window.open;
+  let restoreHarness: () => void;
   let events: string[];
   let details: Array<Record<string, unknown>>;
   const listeners: Array<[string, EventListener]> = [];
@@ -58,16 +50,7 @@ describe('launch lifecycle', () => {
 
   beforeEach(() => {
     resetMaytesDomForTests();
-    const fakeLocation = installFakeLocation();
-    assignSpy = fakeLocation.assignSpy;
-    restoreLocation = fakeLocation.restore;
-    originalOpen = window.open;
-    popup = makeFakePopup();
-    openSpy = vi.fn(() => popup as unknown as Window);
-    window.open = openSpy as unknown as typeof window.open;
-    vi.useFakeTimers();
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    ({ popup, openSpy, assignSpy, restore: restoreHarness } = installLaunchHarness());
     events = [];
     details = [];
     for (const name of EVENTS) {
@@ -84,10 +67,7 @@ describe('launch lifecycle', () => {
     for (const sdk of instances.splice(0)) sdk.destroy();
     for (const [type, listener] of listeners.splice(0)) document.removeEventListener(type, listener);
     Reflect.deleteProperty(document, 'visibilityState');
-    vi.useRealTimers();
-    restoreLocation();
-    window.open = originalOpen;
-    vi.restoreAllMocks();
+    restoreHarness();
   });
 
   describe('same-tab departure', () => {

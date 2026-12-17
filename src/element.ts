@@ -118,7 +118,7 @@ export class MaytesCheckoutButtonElement extends BaseElement {
       return;
     }
     if (name === 'reporting') {
-      this.maytes.setReporting?.(this.reporting ?? 'shown');
+      this.maytes.setReporting(this.reporting ?? 'shown');
       return;
     }
     if (INSTANCE_ATTRIBUTES.has(name)) {

@@ -5,6 +5,7 @@ import type { CreateCheckoutFn, MaytesSDK } from '@maytes/checkout-button';
 import { MaytesProvider, useMaytes } from '../react/index.js';
 import { makeFakePopup, type FakePopup } from './fake-popup.js';
 import { installFakeLocation } from './fake-location.js';
+import { deferred } from './launch-harness.js';
 import { resetMaytesDomForTests } from './reset-dom.js';
 
 const tracked = vi.hoisted(() => ({ instances: [] as Array<{ instance: MaytesSDK; destroyed: boolean }> }));
@@ -33,13 +34,6 @@ let api!: ReturnType<typeof useMaytes>;
 function Probe() {
   api = useMaytes();
   return null;
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
 }
 
 describe('MaytesProvider and useMaytes', () => {

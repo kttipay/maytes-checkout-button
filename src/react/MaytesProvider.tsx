@@ -51,7 +51,7 @@ export function MaytesProvider(props: MaytesProviderProps) {
   }, [environment]);
 
   useEffect(() => {
-    maytes?.setReporting?.(reporting);
+    maytes?.setReporting(reporting);
   }, [maytes, reporting]);
 
   const value = useMemo(() => ({ maytes, busy }), [maytes, busy]);

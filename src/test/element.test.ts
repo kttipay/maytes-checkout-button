@@ -400,6 +400,21 @@ describe('<maytes-checkout-button> reporting and upgrade', () => {
     expect(createCheckout.mock.calls[0]).toHaveLength(1);
   });
 
+  it('reads a null property as off and a removed attribute as the shown default', async () => {
+    const createCheckout = vi.fn(async (..._args: unknown[]) => ({ checkoutId: 'ck' }));
+    const el = element({ environment: 'sandbox', reporting: 'attempts', mode: 'redirect' });
+    el.createCheckout = createCheckout;
+    document.body.appendChild(el);
+    el.reporting = null;
+    expect(el.getAttribute('reporting')).toBe('off');
+    el.setAttribute('reporting', 'attempts');
+    el.removeAttribute('reporting');
+    expect(el.reporting).toBeNull();
+    await el.open({ mode: 'redirect' });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(createCheckout.mock.calls[0]).toEqual([]);
+  });
+
   it('keeps a property assigned before the element was defined', () => {
     class Late extends MaytesCheckoutButtonElement {}
     const el = document.createElement('maytes-late-button') as MaytesCheckoutButtonElement;

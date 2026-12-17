@@ -91,7 +91,7 @@ export interface MaytesSDK {
   onBusyChange(listener: (busy: boolean) => void): () => void;
   redirectToCheckout(options: RedirectOptions): void;
   checkoutUrl(options: CheckoutUrlOptions): string;
-  setReporting?(mode: Reporting): void;
+  setReporting(mode: Reporting | null | undefined): void;
   destroy(): void;
 }
 

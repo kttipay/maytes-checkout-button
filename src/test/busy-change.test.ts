@@ -2,14 +2,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Maytes, MaytesError, MaytesErrorCode } from '../index.js';
 import { makeFakePopup } from './fake-popup.js';
 import { installFakeLocation } from './fake-location.js';
+import { deferred } from './launch-harness.js';
 import { resetMaytesDomForTests } from './reset-dom.js';
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
-}
 
 describe('maytes.onBusyChange', () => {
   let restoreLocation: () => void;

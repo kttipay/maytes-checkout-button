@@ -3,7 +3,7 @@ import { Maytes } from '../index.js';
 import { SDK_VERSION } from '../version.js';
 import { SHOWN_PATHS_KEY } from '../shown.js';
 import { makeFakePopup, type FakePopup } from './fake-popup.js';
-import { installFakeLocation } from './fake-location.js';
+import { installLaunchHarness } from './launch-harness.js';
 import { resetMaytesDomForTests } from './reset-dom.js';
 import type { CheckoutAttemptContext, CreateCheckoutFn, MaytesSDK, Reporting } from '../types.js';
 
@@ -20,8 +20,7 @@ describe('reporting', () => {
   let popup: FakePopup;
   let openSpy: ReturnType<typeof vi.fn>;
   let fetchSpy: ReturnType<typeof vi.fn>;
-  let restoreLocation: () => void;
-  let originalOpen: typeof window.open;
+  let restoreHarness: () => void;
   const instances: MaytesSDK[] = [];
 
   const create = (reporting?: unknown, createCheckout: CreateCheckoutFn = async () => ({ checkoutId: 'ck' })): MaytesSDK => {
@@ -46,25 +45,14 @@ describe('reporting', () => {
     vi.stubGlobal('IntersectionObserver', Observer);
     fetchSpy = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
     vi.stubGlobal('fetch', fetchSpy);
-    const fakeLocation = installFakeLocation();
-    restoreLocation = fakeLocation.restore;
-    originalOpen = window.open;
-    popup = makeFakePopup();
-    openSpy = vi.fn(() => popup as unknown as Window);
-    window.open = openSpy as unknown as typeof window.open;
-    vi.useFakeTimers();
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    ({ popup, openSpy, restore: restoreHarness } = installLaunchHarness());
   });
 
   afterEach(() => {
     for (const sdk of instances.splice(0)) sdk.destroy();
     document.body.textContent = '';
-    vi.useRealTimers();
-    restoreLocation();
-    window.open = originalOpen;
+    restoreHarness();
     vi.unstubAllGlobals();
-    vi.restoreAllMocks();
   });
 
   it.each([undefined, 'shown', 'off', 'yes', null, 1])('sends no attempt report and passes no argument with %s', async (mode) => {
@@ -162,6 +150,23 @@ describe('reporting', () => {
     const sdk = create('attempts', async (context) => { context!.handledByShop(); throw new Error('handled'); });
     await expect(sdk.openCheckout({ mode: 'redirect' })).resolves.toMatchObject({ outcome: 'failed' });
     expect(sent()[1]).toMatchObject({ event: 'launch_cancelled', reason: 'merchant_redirect' });
+  });
+
+  it('still reports a stalled create as a timeout when the shop marked the launch', async () => {
+    const sdk = create('attempts', async (context) => { context!.handledByShop(); return new Promise<never>(() => {}); });
+    const result = sdk.openCheckout({ mode: 'redirect' });
+    await vi.advanceTimersByTimeAsync(30_000);
+    await expect(result).resolves.toMatchObject({ outcome: 'failed' });
+    expect(sent()[1]).toMatchObject({ event: 'launch_failed', reason: 'timeout' });
+  });
+
+  it('keeps every report under the collector body cap', async () => {
+    await create('attempts').openCheckout();
+    await create('attempts', async () => { throw new Error('no'); }).openCheckout({ mode: 'redirect' });
+    const bodies = fetchSpy.mock.calls.filter(([url]) => url === URL_).map(([, init]) => (init as RequestInit).body as string);
+    expect(bodies).toHaveLength(4);
+    // worker/src/collector.ts MAX_BYTES
+    for (const body of bodies) expect(new TextEncoder().encode(body).length).toBeLessThanOrEqual(512);
   });
 
   it('ignores the shop marker when the create succeeds', async () => {

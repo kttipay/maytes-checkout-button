@@ -10,6 +10,11 @@ export interface InstanceState {
   overlayDetach: (() => void) | null;
   restoreDetach: (() => void) | null;
   popupWindow: Window | null;
+  /**
+   * The pending launch's cancel function, doubling as its token. `null` when idle or once the
+   * launch has handed off; `ignore` while `release()` runs listeners (see launch.ts). `busy` can
+   * stay true after handoff, until the page leaves or the recovery check releases it.
+   */
   end: ((explicit?: boolean) => void) | null;
   reporting: Reporting;
   generation: number;

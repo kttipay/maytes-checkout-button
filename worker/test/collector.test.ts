@@ -1,6 +1,6 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { handle, type Env } from '../src/collector.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { handle, type Context, type Env } from '../src/collector.js';
 import { ReportStore, type Storage } from '../src/store.js';
 
 const ORIGIN = 'https://shop.example';
@@ -38,7 +38,7 @@ const record = (extra: Record<string, unknown> = {}) => ({
   v: 1, attemptId: ID, env: 'sandbox', sdk: '1.3.0', source: 'button', mode: 'popup', event: 'launch_started', ...extra,
 });
 
-function post(body: unknown = record(), init: { origin?: string | null; type?: string; method?: string; url?: string; headers?: Record<string, string> } = {}) {
+function post(body: unknown = record(), init: { origin?: string | null; type?: string; method?: string; url?: string; headers?: Record<string, string>; context?: Context } = {}) {
   const headers: Record<string, string> = { 'content-type': init.type ?? 'text/plain;charset=UTF-8', 'cf-connecting-ip': '203.0.113.7', ...init.headers };
   if (init.origin !== null) headers.origin = init.origin ?? ORIGIN;
   const method = init.method ?? 'POST';
@@ -47,7 +47,7 @@ function post(body: unknown = record(), init: { origin?: string | null; type?: s
     headers,
     ...(method === 'POST' ? { body: typeof body === 'string' || body instanceof Uint8Array ? body : JSON.stringify(body) } : {}),
   });
-  return handle(request, env);
+  return handle(request, env, init.context);
 }
 
 const operator = async (method = 'GET', site = 's1', token = 'secret', environment = 'sandbox') =>
@@ -273,5 +273,115 @@ describe('operator access', () => {
   it('only reads registered sites', async () => {
     expect((await operator('GET', 'nobody')).status).toBe(404);
     expect(storages.size).toBe(0);
+  });
+});
+
+describe('amplitude forwarding', () => {
+  let sent: Array<{ url: string; body: { api_key: string; events: Array<Record<string, unknown>> } }>;
+  let pending: Promise<unknown>[];
+  let context: Context;
+
+  const enable = (extra: Record<string, unknown> = {}) => {
+    env.SITES = JSON.stringify({ [ORIGIN]: { key: 's1', envs: ['sandbox'], amplitude: true, ...extra } });
+    env.AMPLITUDE_API_KEY = 'amp-key';
+  };
+  const forwarded = async (...args: Parameters<typeof post>) => {
+    const response = await post(args[0], { ...args[1], context });
+    await Promise.all(pending);
+    return response;
+  };
+
+  beforeEach(() => {
+    sent = [];
+    pending = [];
+    context = { waitUntil: (work) => void pending.push(work) };
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      sent.push({ url, body: JSON.parse(init.body as string) });
+      return new Response('{}', { status: 200 });
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('sends nothing unless the site is enrolled and a key is set', async () => {
+    await forwarded();
+    env.SITES = JSON.stringify({ [ORIGIN]: { key: 's1', envs: ['sandbox'], amplitude: true } });
+    await forwarded();
+    env.AMPLITUDE_API_KEY = 'amp-key';
+    env.SITES = JSON.stringify({ [ORIGIN]: { key: 's1', envs: ['sandbox'], amplitude: false } });
+    await forwarded();
+    expect(sent).toEqual([]);
+  });
+
+  it('sends one event per accepted report with the digest as the device and no raw ID, origin or address', async () => {
+    enable();
+    expect((await forwarded()).status).toBe(204);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.url).toBe('https://api2.amplitude.com/2/httpapi');
+    expect(sent[0]!.body.api_key).toBe('amp-key');
+    const [event] = sent[0]!.body.events;
+    expect(event).toMatchObject({
+      event_type: 'button_launch_started',
+      event_properties: { site: 's1', env: 'sandbox', sdk: '1.3.0', source: 'button', mode: 'popup' },
+    });
+    expect(event!.device_id).toMatch(/^[0-9a-f]{64}$/);
+    expect(event!.insert_id).toBe(`${event!.device_id}:launch_started`);
+    const text = JSON.stringify(sent[0]);
+    for (const secret of [ID, 'shop.example', '203.0.113.7']) expect(text).not.toContain(secret);
+    for (const field of ['user_id', 'ip', 'location_lat', 'location_lng']) expect(event).not.toHaveProperty(field);
+  });
+
+  it('names every event and carries the target or reason', async () => {
+    enable();
+    await forwarded(record({ event: 'navigation_requested', target: 'popup' }));
+    await forwarded(record({ event: 'launch_failed', reason: 'timeout' }));
+    await forwarded(record({ event: 'launch_cancelled', reason: 'loader_closed' }));
+    const events = sent.map((call) => call.body.events[0]!);
+    expect(events.map((event) => event.event_type)).toEqual(['button_navigation_requested', 'button_launch_failed', 'button_launch_cancelled']);
+    expect(events.map((event) => event.event_properties)).toEqual([
+      expect.objectContaining({ target: 'popup' }),
+      expect.objectContaining({ reason: 'timeout' }),
+      expect.objectContaining({ reason: 'loader_closed' }),
+    ]);
+  });
+
+  it('uses the configured endpoint', async () => {
+    enable();
+    env.AMPLITUDE_URL = 'https://api.eu.amplitude.com/2/httpapi';
+    await forwarded();
+    expect(sent[0]!.url).toBe('https://api.eu.amplitude.com/2/httpapi');
+  });
+
+  it('does not forward a report that was refused or not stored', async () => {
+    enable();
+    await forwarded(record({ sdk: '9.9.9' }));
+    await forwarded(undefined, { origin: 'https://evil.example' });
+    storages.set('s1:sandbox', Object.assign(new MemoryStorage(), { failing: true }));
+    expect((await forwarded()).status).toBe(503);
+    expect(sent).toEqual([]);
+  });
+
+  it('still answers 204 when Amplitude refuses or cannot be reached, and logs only the site', async () => {
+    enable();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const failing of [async () => new Response('no', { status: 429 }), async () => { throw new Error('secret amp-key'); }]) {
+      vi.stubGlobal('fetch', failing);
+      expect((await forwarded()).status).toBe(204);
+    }
+    const logged = warn.mock.calls.map((call) => String(call[0]));
+    expect(logged).toEqual([JSON.stringify({ forward: 'amplitude_failed', site: 's1' }), JSON.stringify({ forward: 'amplitude_failed', site: 's1' })]);
+    expect(logged.join()).not.toContain('amp-key');
+  });
+
+  it('answers without waiting for Amplitude', async () => {
+    enable();
+    let release: () => void = () => {};
+    vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => { release = () => resolve(new Response('{}')); }));
+    expect((await post(record(), { context })).status).toBe(204);
+    expect(pending).toHaveLength(1);
+    release();
+    await Promise.all(pending);
   });
 });

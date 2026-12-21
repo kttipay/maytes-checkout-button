@@ -66,6 +66,7 @@ beforeEach(() => {
     SITES: JSON.stringify({ [ORIGIN]: { key: 's1', envs: ['sandbox'] }, [OTHER]: { key: 's2', envs: ['sandbox'] } }),
     SDK_VERSIONS: '1.3.0, 1.3.1',
     OPERATOR_TOKEN: 'secret',
+    DIGEST_KEY: 'digest-key',
     SOURCE_LIMIT: limiter('source'),
     SITE_LIMIT: limiter('site'),
     GLOBAL_LIMIT: limiter('global'),
@@ -89,6 +90,24 @@ describe('collector requests', () => {
     expect(response.headers.get('vary')).toBe('Origin');
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(response.headers.get('access-control-allow-credentials')).toBeNull();
+  });
+
+  it('refuses to store anything without a digest key', async () => {
+    delete env.DIGEST_KEY;
+    expect((await post()).status).toBe(503);
+    expect([...storages.values()].every((s) => s.data.size === 0)).toBe(true);
+  });
+
+  it('keys the digest so the raw ID alone cannot reproduce it', async () => {
+    const hex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    const value = new TextEncoder().encode(JSON.stringify(['s1', 'sandbox', ID]));
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('digest-key'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const keyed = hex(await crypto.subtle.sign('HMAC', key, value));
+    const plain = hex(await crypto.subtle.digest('SHA-256', value));
+    await post();
+    const stored = JSON.stringify([...storages.get('s1:sandbox')!.data]);
+    expect(stored).toContain(keyed);
+    expect(stored).not.toContain(plain);
   });
 
   it('never stores the raw ID, origin or address', async () => {
@@ -339,6 +358,15 @@ describe('amplitude forwarding', () => {
     const text = JSON.stringify(sent[0]);
     for (const secret of [ID, 'shop.example', '203.0.113.7']) expect(text).not.toContain(secret);
     for (const field of ['user_id', 'ip', 'location_lat', 'location_lng']) expect(event).not.toHaveProperty(field);
+  });
+
+  it('gives the same attempt a different device under another key', async () => {
+    enable();
+    await forwarded();
+    env.DIGEST_KEY = 'rotated-key';
+    await forwarded(record({ event: 'navigation_requested', target: 'popup' }));
+    const [first, second] = sent.map((call) => call.body.events[0]!.device_id);
+    expect(first).not.toBe(second);
   });
 
   it('names every event and carries the target or reason', async () => {

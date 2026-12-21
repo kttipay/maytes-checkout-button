@@ -14,6 +14,7 @@ export interface Env {
   SITES: string;
   SDK_VERSIONS: string;
   OPERATOR_TOKEN?: string;
+  DIGEST_KEY?: string;
   AMPLITUDE_API_KEY?: string;
   AMPLITUDE_URL?: string;
   SOURCE_LIMIT: Limiter;
@@ -65,8 +66,18 @@ function store(env: Env, site: string, environment: string): Stub {
   return env.REPORTS.get(env.REPORTS.idFromName(`${site}:${environment}`));
 }
 
-async function digest(value: string): Promise<string> {
-  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+let digestKey: { secret: string; key: Promise<CryptoKey> } | null = null;
+
+/**
+ * HMAC-SHA256 under the `DIGEST_KEY` secret. Keyed, so a party that holds a raw attempt ID (a merchant server, a log line)
+ * cannot recompute the digest stored here or the device Amplitude receives.
+ */
+async function digest(secret: string, value: string): Promise<string> {
+  if (digestKey?.secret !== secret) {
+    const key = crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    digestKey = { secret, key };
+  }
+  const bytes = await crypto.subtle.sign('HMAC', await digestKey.key, new TextEncoder().encode(value));
   return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
@@ -157,8 +168,9 @@ export async function handle(request: Request, env: Env, context?: Context): Pro
   }
   if (!site.envs.includes(report.env)) return reject(403, 'environment', site.key, origin);
 
+  if (!env.DIGEST_KEY) return reject(503, 'no_digest_key', site.key, origin);
   const { attemptId, env: environment, ...fields } = report;
-  const stored = { ...fields, digest: await digest(JSON.stringify([site.key, environment, attemptId])) };
+  const stored = { ...fields, digest: await digest(env.DIGEST_KEY, JSON.stringify([site.key, environment, attemptId])) };
   try {
     const response = await store(env, site.key, environment).fetch(INTERNAL, {
       method: 'POST',

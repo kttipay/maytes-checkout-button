@@ -10,13 +10,16 @@ Receives the opt-in launch reports the SDK posts to `https://js.maytes.co/v1/but
 { "https://shop.example": { "key": "s1", "envs": ["sandbox"] } }
 ```
 
-A site can also set `"amplitude": true` to have the Worker forward each accepted report to Amplitude as an event (`button_launch_started`, `button_navigation_requested`, `button_launch_failed`, `button_launch_cancelled`). Forwarding is off by default, needs the `AMPLITUDE_API_KEY` secret, and happens after the report is stored and the shopper's request has been answered, so Amplitude being slow or down changes nothing for the shopper. The event's device is the attempt's digest, so no raw attempt ID, origin, address, user ID or location is sent; the properties are `site`, `env`, `sdk`, `source`, `mode` and, where they apply, `target` or `reason`. Repeated reports are dropped by `insert_id`. EU projects set `AMPLITUDE_URL` to `https://api.eu.amplitude.com/2/httpapi`. A refused or failed forward is logged as `{"forward": "amplitude_failed", "site": key, "reason": status}`. Check the project's own IP and location settings in Amplitude too.
+A site can also set `"amplitude": true` to have the Worker forward each accepted report to Amplitude as an event (`button_launch_started`, `button_navigation_requested`, `button_launch_failed`, `button_launch_cancelled`). Forwarding is off by default, needs the `AMPLITUDE_API_KEY` secret, and happens after the report is stored and the shopper's request has been answered, so Amplitude being slow or down changes nothing for the shopper. The event's device is the attempt's keyed digest, so no raw attempt ID, origin, address, user ID or location is sent; the properties are `site`, `env`, `sdk`, `source`, `mode` and, where they apply, `target` or `reason`. Repeated reports are dropped by `insert_id`. EU projects set `AMPLITUDE_URL` to `https://api.eu.amplitude.com/2/httpapi`. A refused or failed forward is logged as `{"forward": "amplitude_failed", "site": key, "reason": status}`. Check the project's own IP and location settings in Amplitude too.
 
 `SDK_VERSIONS` is a comma-separated list of accepted SDK versions. Add a version here and deploy before publishing it, and keep every version shops still pin. A dev-channel build (`/dev/`) stamps its version as `<package version>-dev.<7-character commit>` and is accepted without being listed, so the totals keep dev builds apart from releases.
+
+`DIGEST_KEY` is a secret: a random value of at least 32 bytes. Each attempt is stored, and sent to Amplitude, only as `HMAC-SHA256(DIGEST_KEY, [site, env, attemptId])`. The attempt ID itself reaches the shop's own server through `createCheckout`, so an unkeyed hash would let anyone holding the ID find its events. Without the key the Worker stores nothing and answers 503. Changing it starts new digests: a launch whose start and outcome straddle the change counts as two half-attempts.
 
 `OPERATOR_TOKEN` is a secret. Without it the totals cannot be read.
 
 ```sh
+openssl rand -hex 32 | npx wrangler secret put DIGEST_KEY -c worker/wrangler.jsonc
 npx wrangler secret put OPERATOR_TOKEN -c worker/wrangler.jsonc
 npx wrangler secret put AMPLITUDE_API_KEY -c worker/wrangler.jsonc
 npx wrangler deploy -c worker/wrangler.jsonc

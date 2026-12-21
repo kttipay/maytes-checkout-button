@@ -1,3 +1,5 @@
+import { isDevVersion } from '../../scripts/lib/build-version.mjs';
+import { sendToAmplitude, toAmplitudeEvent } from './amplitude.js';
 import { parseFlatObject, toReport, type Report } from './validate.js';
 
 interface Limiter {
@@ -12,6 +14,8 @@ export interface Env {
   SITES: string;
   SDK_VERSIONS: string;
   OPERATOR_TOKEN?: string;
+  AMPLITUDE_API_KEY?: string;
+  AMPLITUDE_URL?: string;
   SOURCE_LIMIT: Limiter;
   SITE_LIMIT: Limiter;
   GLOBAL_LIMIT: Limiter;
@@ -21,6 +25,12 @@ export interface Env {
 interface Site {
   key: string;
   envs: string[];
+  amplitude?: boolean;
+}
+
+/** The part of the Workers execution context the collector uses. */
+export interface Context {
+  waitUntil(work: Promise<unknown>): void;
 }
 
 const PATH = '/v1/button-events';
@@ -107,7 +117,7 @@ async function operate(request: Request, env: Env): Promise<Response> {
   return operated;
 }
 
-export async function handle(request: Request, env: Env): Promise<Response> {
+export async function handle(request: Request, env: Env, context?: Context): Promise<Response> {
   const url = new URL(request.url);
   // Checks the raw URL for `?`: `url.search` is empty for a bare trailing `?`.
   if (url.protocol !== 'https:' || url.pathname !== PATH || request.url.includes('?')) return reply(404);
@@ -142,7 +152,7 @@ export async function handle(request: Request, env: Env): Promise<Response> {
   if (bytes === null) return reject(413, 'too_large', site.key, origin);
   const report = decode(bytes);
   if (report === null) return reject(400, 'invalid', site.key, origin);
-  if (!env.SDK_VERSIONS.split(',').some((version) => version.trim() === report.sdk)) {
+  if (!isDevVersion(report.sdk) && !env.SDK_VERSIONS.split(',').some((version) => version.trim() === report.sdk)) {
     return reject(400, 'unknown_version', site.key, origin);
   }
   if (!site.envs.includes(report.env)) return reject(403, 'environment', site.key, origin);
@@ -154,7 +164,16 @@ export async function handle(request: Request, env: Env): Promise<Response> {
       method: 'POST',
       body: JSON.stringify(stored),
     });
-    if (response.ok) return reply(204, origin);
+    if (response.ok) {
+      if (site.amplitude === true && env.AMPLITUDE_API_KEY) {
+        const event = toAmplitudeEvent(site.key, environment, stored, Date.now());
+        const sent = sendToAmplitude(event, env.AMPLITUDE_API_KEY, env.AMPLITUDE_URL).then((failure) => {
+          if (failure !== null) console.warn(JSON.stringify({ forward: 'amplitude_failed', site: site.key, reason: failure }));
+        });
+        context?.waitUntil(sent);
+      }
+      return reply(204, origin);
+    }
   } catch {}
   return reject(503, 'write_failed', site.key, origin);
 }

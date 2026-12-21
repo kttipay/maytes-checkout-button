@@ -1,3 +1,4 @@
+import { isDevVersion } from '../../scripts/lib/build-version.mjs';
 import { sendToAmplitude, toAmplitudeEvent } from './amplitude.js';
 import { parseFlatObject, toReport, type Report } from './validate.js';
 
@@ -151,7 +152,7 @@ export async function handle(request: Request, env: Env, context?: Context): Pro
   if (bytes === null) return reject(413, 'too_large', site.key, origin);
   const report = decode(bytes);
   if (report === null) return reject(400, 'invalid', site.key, origin);
-  if (!env.SDK_VERSIONS.split(',').some((version) => version.trim() === report.sdk)) {
+  if (!isDevVersion(report.sdk) && !env.SDK_VERSIONS.split(',').some((version) => version.trim() === report.sdk)) {
     return reject(400, 'unknown_version', site.key, origin);
   }
   if (!site.envs.includes(report.env)) return reject(403, 'environment', site.key, origin);

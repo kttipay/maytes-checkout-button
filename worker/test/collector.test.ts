@@ -124,6 +124,7 @@ describe('collector requests', () => {
     ['a non-v4 ID', 400, () => post(record({ attemptId: 'ba4b5667-9b4a-1eea-ac1f-bdb3d94dfbc1' }))],
     ['an uppercase ID', 400, () => post(record({ attemptId: ID.toUpperCase() }))],
     ['an unknown SDK version', 400, () => post(record({ sdk: '9.9.9' }))],
+    ['a dev-looking version that is not a dev stamp', 400, () => post(record({ sdk: '1.3.0-dev.main' }))],
     ['an unknown event', 400, () => post(record({ event: 'paid' }))],
     ['a start with a target', 400, () => post(record({ target: 'self' }))],
     ['a popup target in redirect mode', 400, () => post(record({ mode: 'redirect', event: 'navigation_requested', target: 'popup' }))],
@@ -180,6 +181,12 @@ describe('pairing and totals', () => {
     await post();
     await post(record({ attemptId: ID2, sdk: '1.3.1', source: 'api', mode: 'redirect' }));
     expect(Object.keys(await totals()).map((k) => k.split(':').slice(1).join(':')).sort()).toEqual(['1.3.0:button:popup', '1.3.1:api:redirect']);
+  });
+
+  it('accepts a dev build without listing it and keeps it apart from the release', async () => {
+    expect((await post(record({ sdk: '1.3.0-dev.4a2c9e1' }))).status).toBe(204);
+    await post(record({ attemptId: ID2 }));
+    expect(Object.keys(await totals()).map((k) => k.split(':')[1]).sort()).toEqual(['1.3.0', '1.3.0-dev.4a2c9e1']);
   });
 
   it.each([

@@ -24,7 +24,10 @@ jobs:
         run: npm ci
       - run: npm run typecheck
       - run: npm run test:run
-      - run: npm run build
+      - name: Build, stamping the version as a dev build
+        env:
+          SDK_BUILD_CHANNEL: dev
+        run: npm run build
 
       - name: Deploy bundle to dev CDN
         env:

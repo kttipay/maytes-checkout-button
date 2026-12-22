@@ -10,7 +10,7 @@ What the button reports to Maytes, how to turn it on or off, and how to check it
 |---|---|---|
 | `shown` (default) | Sends the shown estimate | No attempt reports |
 | `off` | No shown estimate | No attempt reports |
-| `attempts` (opt-in) | Sends the shown estimate | Sends up to two reports per accepted launch |
+| `attempts` (opt-in) | Sends the shown estimate | Sends up to two reports per accepted launch, and adds the launch to the checkout link |
 
 The setting applies to one SDK instance. It controls button diagnostics only. Your usual checkout requests, script downloads, local event handlers and hosted checkout still work. Configure each separate button instance or provider.
 
@@ -50,7 +50,9 @@ The SDK omits cookies on both reports and writes no tracking ID to browser stora
 
 **Storage during the pilot.** The reporting service uses a site-specific digest of the random ID to pair reports and detect duplicates. It keeps pairing data for 72 hours and daily counts for 90 days. The existing shown estimate is separate.
 
-**Your checkout integration.** You can use launch diagnostics without changing your server. Leave your existing `createCheckout` request unchanged. Do not serialize the optional callback context into a request body or add it to order metadata. Linking attempts to checkouts or payments requires separate enrollment and server integration. Turning on `attempts` alone does not enable that link.
+**Linking a launch to its checkout.** From 1.4.0, with `attempts` on, the button also adds the launch's random ID, SDK version, source and mode to the Maytes checkout link, after the `#`. The Maytes checkout page removes them and tells Maytes which checkout that launch opened. Maytes uses this to count how many launches lead to an authorised or captured checkout, and keeps it for about 90 days. This applies to every store with `attempts` on, enrolled in the pilot or not. The ID is new for every launch and contains nothing about the shopper. Once it is saved with a checkout, Maytes can connect that launch to the shopper who used the checkout, so ask for permission on that basis. With `shown` or `off`, nothing is added to the link.
+
+**Your checkout integration.** Your server needs no change. Leave your `createCheckout` request as it is, and do not send the callback context to your server or add it to order metadata.
 
 ## Keep your own redirects out of the failure count
 
@@ -86,6 +88,7 @@ In sandbox, open your browser’s Network panel and filter by `js.maytes.co`. Te
 1. With `off`, neither reporting path should appear when you show the button and start checkout.
 2. With the default setting, only the shown estimate should appear for a qualifying button.
 3. With `attempts`, check that an accepted launch can send a start and an outcome with the same ID. A second accepted launch should use a different ID.
-4. Withdraw permission during a launch. No further diagnostic report should be sent for that launch. Checkout should still work.
+4. With `attempts`, the checkout should open as usual, with nothing left after its address once it has loaded.
+5. Withdraw permission while your server is creating the checkout. No further diagnostic report should be sent for that launch, and it is not added to the checkout link. Checkout should still work.
 
 If your Content Security Policy restricts `connect-src`, allow `https://js.maytes.co` there to receive reports. A blocked or lost report does not delay checkout. Reports from a store that is not enrolled in the pilot are refused, and each one shows as a CORS error in the browser console. To disable reporting, set `reporting: 'off'` explicitly.

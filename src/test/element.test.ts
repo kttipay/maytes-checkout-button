@@ -400,6 +400,16 @@ describe('<maytes-checkout-button> reporting and upgrade', () => {
     expect(createCheckout.mock.calls[0]).toHaveLength(1);
   });
 
+  it('puts the launch in the checkout link', async () => {
+    const popup = makeFakePopup();
+    vi.mocked(window.open).mockReturnValue(popup as unknown as Window);
+    const el = element({ environment: 'sandbox', reporting: 'attempts' });
+    el.createCheckout = async () => ({ checkoutId: 'ck' });
+    document.body.appendChild(el);
+    await el.open();
+    expect(popup.location.replace).toHaveBeenCalledWith(expect.stringContaining('/?id=ck#maytes-launch='));
+  });
+
   it('reads a null property as off and a removed attribute as the shown default', async () => {
     const createCheckout = vi.fn(async (..._args: unknown[]) => ({ checkoutId: 'ck' }));
     const el = element({ environment: 'sandbox', reporting: 'attempts', mode: 'redirect' });

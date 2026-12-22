@@ -10,7 +10,7 @@ Every option, method and default of the `@maytes/checkout-button` browser SDK.
 |---|---|---|
 | `createCheckout` | `(context?) => Promise<{ checkoutId: string; checkoutUrl?: string }>` | Required. Called when the shopper clicks; asks your server for a checkout. Throw (or reject) to report a failure. `context` is passed only for a launch that sends [attempt reports](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/reporting.md); leave it out of your checkout request. If you send the shopper elsewhere yourself instead of returning a checkout, call `context?.handledByShop()` first; see [Reporting](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/reporting.md). The SDK stops waiting after 30 seconds. |
 | `environment` | `'sandbox' \| 'production'` | Required. Which Maytes environment the checkout opens in when you don't return `checkoutUrl`: `sandbox` opens `https://sandbox-checkout.maytes.co`, `production` opens `https://checkout.maytes.co`. |
-| `reporting` | `'off' \| 'shown' \| 'attempts'` | Optional, default `'shown'`. What the button reports to Maytes. Any other value means `'off'`. See [Reporting](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/reporting.md). |
+| `reporting` | `'off' \| 'shown' \| 'attempts'` | Optional, default `'shown'`. What the button reports to Maytes. `'attempts'` also adds the launch to the checkout link. Any other value means `'off'`. See [Reporting](https://github.com/kttipay/maytes-checkout-button/blob/main/docs/guides/reporting.md). |
 
 Returns a `MaytesSDK` instance. Invalid options throw `MaytesError` with `code: 'CONFIG'`.
 
@@ -26,7 +26,7 @@ An optional second argument, `{ cspNonce }`, sets a nonce on the styles the SDK 
 | `instanceId` | `string` | Read-only id of this instance. Every `maytes:checkout-*` event carries it as `event.detail.instanceId`. |
 | `onBusyChange(listener)` | `() => void` | Calls `listener(true)` when a launch on this instance starts and `listener(false)` when it ends. After a same-tab launch it stays busy until the page leaves, comes back from the back button, or is still visible 8 seconds later. Returns a function that stops listening. Useful to disable your own Pay button. |
 | `checkoutUrl({ checkoutId })` | `string` | Builds the hosted checkout URL for a checkout you already created. |
-| `setReporting?(mode)` | `void` | Changes `reporting` without recreating the instance. Reports for a launch already under way stop. |
+| `setReporting?(mode)` | `void` | Changes `reporting` without recreating the instance. Reports for a launch already under way stop, and it is not added to the checkout link. |
 | `destroy()` | `void` | Tears down the instance: buttons, listeners, the overlay and a popup that hasn't loaded yet. Idempotent. |
 
 Call `destroy()` when the page or component goes away, or when you need an instance with a different `environment`. Don't call it because your own code saw the payment succeed: that can tear down a checkout that's still in progress. To remove one button, call the function `renderButton()` returned.

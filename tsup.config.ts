@@ -1,4 +1,9 @@
-import { defineConfig } from 'tsup';
+import { defineConfig, type Options } from 'tsup';
+
+// Keeps the npm builds under the size limit. Names, line breaks and tree-shaking markers stay.
+const shortenSyntax: Options['esbuildOptions'] = (options) => {
+  options.minifySyntax = true;
+};
 
 export default defineConfig([
   {
@@ -21,6 +26,7 @@ export default defineConfig([
     platform: 'browser',
     sourcemap: true,
     minify: false,
+    esbuildOptions: shortenSyntax,
     clean: false,
     dts: true,
     outExtension: ({ format }) => ({ js: format === 'esm' ? '.mjs' : '.cjs' }),
@@ -32,6 +38,7 @@ export default defineConfig([
     platform: 'browser',
     sourcemap: true,
     minify: false,
+    esbuildOptions: shortenSyntax,
     clean: false,
     dts: true,
     external: ['react', 'react/jsx-runtime', '@maytes/checkout-button'],
@@ -57,6 +64,7 @@ export default defineConfig([
     platform: 'browser',
     sourcemap: true,
     minify: false,
+    esbuildOptions: shortenSyntax,
     clean: false,
     dts: true,
     external: ['@maytes/checkout-button'],

@@ -291,16 +291,18 @@ export function launchCheckout(
           state.config.baseUrl,
           result.checkoutId,
         );
+        const link = attempt?.link(url) ?? url;
         if (popup !== null) {
-          popup.location.replace(url);
+          popup.location.replace(link);
           if (settle({ outcome: 'popup' })) attempt?.send({ event: 'navigation_requested', target: 'popup' });
           return;
         }
         if (shouldUsePopup) {
           console.warn('[maytes/checkout-button] popup was blocked; redirecting instead');
         }
-        const { target, cause } = navigateTopLevel(url, false);
-        if (target === null) return fail('navigation-blocked', 'navigation_blocked', cause);
+        const { target, cause } = navigateTopLevel(link, false);
+        // The browser's error quotes the link it refused, and the launch must not reach the shop's events.
+        if (target === null) return fail('navigation-blocked', 'navigation_blocked', link === url ? cause : undefined);
         if (!settle({ outcome: 'redirected', target })) return;
         attempt?.send({ event: 'navigation_requested', target });
         const detail: CheckoutRedirectedDetail = { ...origin, url, target };

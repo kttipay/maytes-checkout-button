@@ -1,5 +1,6 @@
 import { SDK_VERSION } from './version.js';
 import { ignore } from './shown.js';
+import { resolveBaseUrl } from './env.js';
 import type { InstanceState } from './state.js';
 import type { CheckoutAttemptContext, LaunchSource, RenderButtonMode, Reporting } from './types.js';
 
@@ -28,6 +29,8 @@ export interface Attempt {
   /** Set when the shop called `context.handledByShop()`: its own redirect, not a Maytes failure. */
   handled: boolean;
   send(detail: ReportDetail): void;
+  /** Adds the launch to a Maytes checkout link, for the checkout page to read. Any other link comes back unchanged. */
+  link(url: string): string;
 }
 
 export function reportingMode(value: unknown): Reporting {
@@ -56,6 +59,11 @@ export function startAttempt(
         attempt.handled = true;
       },
     },
+    link: (url) =>
+      state.generation === generation &&
+      url.replace(/\/?\?[^#\0- ]*$/, '') === resolveBaseUrl(state.config.environment, state.config.baseUrl)
+        ? `${url}#maytes-launch=${attemptId}&sdk=${SDK_VERSION}&source=${source}&mode=${mode}`
+        : url,
     send(detail) {
       if (state.generation !== generation) return;
       try {

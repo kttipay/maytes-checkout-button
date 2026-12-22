@@ -45,6 +45,18 @@ describe('MaytesProvider reporting', () => {
     expect(createCheckout.mock.calls[0]).toHaveLength(1);
   });
 
+  it('puts the launch in the checkout link', async () => {
+    const popup = makeFakePopup();
+    vi.mocked(window.open).mockReturnValue(popup as unknown as Window);
+    render(
+      <MaytesProvider environment="sandbox" reporting="attempts" createCheckout={async () => ({ checkoutId: 'ck' })}>
+        <Probe />
+      </MaytesProvider>,
+    );
+    await act(async () => { await api.openCheckout(); });
+    expect(popup.location.replace).toHaveBeenCalledWith(expect.stringContaining('/?id=ck#maytes-launch='));
+  });
+
   it('falls back to the shown default when the prop is removed, which sends no attempt reports', async () => {
     const createCheckout = vi.fn(async (..._args: unknown[]) => ({ checkoutId: 'ck' }));
     const tree = (reporting?: Reporting) => (

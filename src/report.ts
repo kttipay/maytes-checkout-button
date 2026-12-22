@@ -61,7 +61,7 @@ export function startAttempt(
     },
     link: (url) =>
       state.generation === generation &&
-      url.replace(/\/?\?[^#\s]*$/, '') === resolveBaseUrl(state.config.environment, state.config.baseUrl)
+      url.replace(/\/?\?[^#\0- ]*$/, '') === resolveBaseUrl(state.config.environment, state.config.baseUrl)
         ? `${url}#maytes-launch=${attemptId}&sdk=${SDK_VERSION}&source=${source}&mode=${mode}`
         : url,
     send(detail) {

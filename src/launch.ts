@@ -301,7 +301,8 @@ export function launchCheckout(
           console.warn('[maytes/checkout-button] popup was blocked; redirecting instead');
         }
         const { target, cause } = navigateTopLevel(link, false);
-        if (target === null) return fail('navigation-blocked', 'navigation_blocked', cause);
+        // The browser's error quotes the link it refused, and the launch must not reach the shop's events.
+        if (target === null) return fail('navigation-blocked', 'navigation_blocked', link === url ? cause : undefined);
         if (!settle({ outcome: 'redirected', target })) return;
         attempt?.send({ event: 'navigation_requested', target });
         const detail: CheckoutRedirectedDetail = { ...origin, url, target };

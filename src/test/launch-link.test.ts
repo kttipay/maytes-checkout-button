@@ -5,7 +5,7 @@ import { SDK_VERSION } from '../version.js';
 import { crossOriginTopWindow, sameOriginTopWindow, withTop } from './framing-fakes.js';
 import { deferred, installLaunchHarness, type LaunchHarness } from './launch-harness.js';
 import { resetMaytesDomForTests } from './reset-dom.js';
-import type { CheckoutRedirectedDetail, CreateCheckoutFn, CreateCheckoutResult, MaytesSDK, Reporting } from '../types.js';
+import type { CheckoutFailedDetail, CheckoutRedirectedDetail, CreateCheckoutFn, CreateCheckoutResult, MaytesSDK, Reporting } from '../types.js';
 
 const CLEAN = 'https://sandbox-checkout.maytes.co/?id=ck';
 
@@ -36,7 +36,7 @@ describe('launch in the checkout link', () => {
     vi.unstubAllGlobals();
   });
 
-  it('adds the same four values the launch reports, and keeps the checkout ID', async () => {
+  it('adds the same four values the launch reports, keeps the checkout ID and sends no extra request', async () => {
     await create(returning({ checkoutId: 'ck' })).openCheckout();
     const [report] = reports();
     expect(new URL(popupUrl()).search).toBe('?id=ck');
@@ -46,6 +46,20 @@ describe('launch in the checkout link', () => {
       source: 'api',
       mode: 'popup',
     });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['production', 'https://checkout.maytes.co/?id=ck'],
+    ['staging', 'https://staging-checkout.maytes.co/?id=ck'],
+  ])('adds it in %s', async (environment, clean) => {
+    const sdk = Maytes({
+      environment: environment as 'production',
+      reporting: 'attempts',
+      createCheckout: returning({ checkoutId: 'ck' }),
+    });
+    await sdk.openCheckout();
+    expect(popupUrl().startsWith(`${clean}#maytes-launch=`)).toBe(true);
   });
 
   it('labels a press of a rendered button', async () => {
@@ -80,6 +94,7 @@ describe('launch in the checkout link', () => {
     ['an existing # part', 'https://sandbox-checkout.maytes.co/?id=ck#step'],
     ['a space at the end', 'https://sandbox-checkout.maytes.co?id=ck '],
     ['a line break at the end', 'https://sandbox-checkout.maytes.co?id=ck\n'],
+    ['a control character at the end', 'https://sandbox-checkout.maytes.co?id=ck\0'],
   ])('leaves a link with %s unchanged', async (_name, checkoutUrl) => {
     await create(returning({ checkoutId: 'ck', checkoutUrl })).openCheckout();
     expect(popupUrl()).toBe(checkoutUrl);
@@ -135,5 +150,23 @@ describe('launch in the checkout link', () => {
       await create(returning({ checkoutId: 'ck' })).openCheckout({ mode: 'redirect' });
     });
     expect(launchOf((harness.openSpy.mock.calls[0] as unknown[])[0] as string)).toHaveProperty('maytes-launch');
+  });
+
+  it.each([
+    ['attempts', undefined],
+    ['shown', `refused ${CLEAN}`],
+  ] as const)('keeps the launch out of the failed event when the browser refuses with %s', async (reporting, message) => {
+    const failed = vi.fn();
+    document.addEventListener('maytes:checkout-failed', failed, { once: true });
+    harness.openSpy.mockReturnValue(null);
+    const refuse = (url: string) => {
+      throw new DOMException(`refused ${url}`, 'SecurityError');
+    };
+    await withTop(crossOriginTopWindow(refuse), async () => {
+      await create(returning({ checkoutId: 'ck' }), reporting).openCheckout({ mode: 'redirect' });
+    });
+    const { reason, cause } = (failed.mock.calls[0]![0] as CustomEvent<CheckoutFailedDetail>).detail;
+    expect(reason).toBe('navigation-blocked');
+    expect((cause as Error | undefined)?.message).toBe(message);
   });
 });

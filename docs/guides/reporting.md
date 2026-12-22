@@ -88,7 +88,7 @@ In sandbox, open your browser’s Network panel and filter by `js.maytes.co`. Te
 1. With `off`, neither reporting path should appear when you show the button and start checkout.
 2. With the default setting, only the shown estimate should appear for a qualifying button.
 3. With `attempts`, check that an accepted launch can send a start and an outcome with the same ID. A second accepted launch should use a different ID.
-4. With `attempts`, the checkout should open as usual, with nothing left after its address once it has loaded.
+4. With `attempts`, the checkout should open as usual, with no `#maytes-launch` part left in its address once it has loaded.
 5. Withdraw permission while your server is creating the checkout. No further diagnostic report should be sent for that launch, and it is not added to the checkout link. Checkout should still work.
 
 If your Content Security Policy restricts `connect-src`, allow `https://js.maytes.co` there to receive reports. A blocked or lost report does not delay checkout. Reports from a store that is not enrolled in the pilot are refused, and each one shows as a CORS error in the browser console. To disable reporting, set `reporting: 'off'` explicitly.

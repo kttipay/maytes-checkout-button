@@ -9,7 +9,7 @@ The button reports what happened with `CustomEvent`s on `document`. Use them for
 | `maytes:checkout-opened` | A blank popup opened, before `createCheckout` runs. A `failed` or `closed` event can follow. | `{ instanceId, source }` |
 | `maytes:checkout-closed` | The popup was closed while your page was still open, usually by the shopper. Pressing Esc on the page overlay closes the popup and fires it too. (When the checkout finishes, it sends your page to your `return_url` instead.) Cancelling a launch that has no popup resolves `closed` but fires no event. | `{ instanceId, source }` |
 | `maytes:checkout-redirected` | The page was asked to go to the checkout without a popup. It does not mean the checkout loaded. | `{ url, target, instanceId, source }`, where `url` is the checkout link without the launch that `reporting: 'attempts'` adds, and `target` is `'self'` (this tab), `'top'` (the page around your iframe) or `'tab'` (a new tab) |
-| `maytes:checkout-failed` | The checkout could not open. | `{ reason, cause?, instanceId, source }`, where `reason` is `'create-checkout-rejected'`, `'invalid-shape'` or `'navigation-blocked'` |
+| `maytes:checkout-failed` | The checkout could not open. | `{ reason, cause?, instanceId, source }`, where `reason` is `'create-checkout-rejected'`, `'invalid-shape'` or `'navigation-blocked'`. With `reporting: 'attempts'`, `cause` is left out when the browser refuses to open the checkout, because its message can contain the launch |
 
 ```ts
 import type { CheckoutFailedDetail, CheckoutRedirectedDetail } from '@maytes/checkout-button';
